@@ -90,3 +90,4 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px 4px;border-top:1px s
 .legend{display:flex;flex-direction:column;gap:6px;font-size:13px}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
 .sum{background:var(--dg);color:#fff;border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;font-size:13px;margin-bottom:10px}
 .vsel .vn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.errs{margin:10px 0 0;padding-left:18px;font-size:13px;color:var(--br)}.errs li{margin:4px 0}
