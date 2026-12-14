@@ -37,6 +37,15 @@ async function open(blob) { return JSON.parse(dec.decode(await crypto.subtle.dec
 function recoveryKey() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = rnd(20); return Array.from(r, x => a[x % 32]).join('').match(/.{5}/g).join('-'); }
 
 export const Vault = {
+  // --- cloud mode: same key design, but the wrapped keys live in the user's Supabase profile row ---
+  async newCloudKey(pass) {
+    dataKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+    const rk = recoveryKey();
+    return { rk, blob: { v: 1, iter: ITER, pw: await wrap(pass, dataKey), rec: await wrap(rk.replace(/-/g, ''), dataKey) } };
+  },
+  async openCloudKey(blob, secret, isRecovery) { dataKey = await unwrap(isRecovery ? secret.replace(/[-\s]/g, '').toUpperCase() : secret, isRecovery ? blob.rec : blob.pw); },
+  async rewrap(blob, newPw) { return { ...blob, pw: await wrap(newPw, dataKey) }; },
+  seal, open,
   async exists() { return !!(await get('meta')); },
   isOpen: () => !!dataKey,
   async create(password, initial) {
