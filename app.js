@@ -1,5 +1,6 @@
 import { Vault } from './vault.js';
 import { Cloud, configured } from './sync.js';
+import { buildTemplate, exportVersion, parseWorkbook } from './excel.js';
 import { CATALOG, LIABILITIES, ALL, OWNERS, LIQ, CURRENCIES, PURITY, spec } from './catalog.js';
 import { toMinor, itemValue, totals, byCategory, fmt, purityFactor, metalRate, fxRate } from './calc.js';
 
@@ -145,7 +146,7 @@ function backupNote() {
 }
 function home() {
   const sv = saved(), cur = latest();
-  if (!cur) return shell(`${topHeader(null)}${backupNote()}<div class="card" style="text-align:center;padding:32px"><h2>Your first version</h2><p class="mut">Enter what you own and owe, then save it as a named, dated version.</p><button class="btn" data-act="newver">Start your first version</button></div>${ratesStrip()}`);
+  if (!cur) return shell(`${topHeader(null)}${backupNote()}<div class="card" style="text-align:center;padding:32px"><h2>Your first version</h2><p class="mut">Enter what you own and owe, then save it as a named, dated version.</p><button class="btn" data-act="newver">Start your first version</button> <button class="btn ghost" data-act="ximport">Import from Excel</button><p class="mut" style="margin:14px 0 0"><a href="#" data-act="xltemplate">Download the Excel template</a> to fill in offline.</p></div>${ratesStrip()}`);
   const prev = sv[sv.indexOf(cur) - 1], t = tot(cur);
   const cats = byCategory(cur.items, cur.rates, opts());
   const rows = (kind) => Object.entries(cats).filter(([k]) => k.startsWith(kind)).map(([k, v]) => ({ name: k.split('|')[1], v })).sort((a, b) => b.v - a.v);
@@ -172,7 +173,7 @@ function versions() {
   const card = v => { const t = tot(v), p = sv[sv.indexOf(v) - 1], dr = v.status === 'draft';
     return `<div class="vc ${dr ? 'draft' : ''}" data-act="openver" data-id="${v.id}"><div class="row"><b class="sp">${esc(v.name)}</b>${dr ? '<span class="chip warn">Draft</span>' : lat && lat.id === v.id ? '<span class="chip">Latest</span>' : ''}${S.pinned === v.id ? '<span class="chip">Pinned</span>' : ''}<button class="ib" data-act="vact" data-id="${v.id}" data-k="rename" aria-label="Rename" title="Rename">✎</button><button class="ib" data-act="vmenu" data-id="${v.id}" aria-label="More">⋯</button></div>
     <div class="mut">As of ${esc(v.asOf)} · ${v.items.length} items${dr ? ' · not in trends' : ''}</div><div class="row" style="align-items:baseline"><b class="num sp" style="font-size:20px">${money(t.net, 1)}</b>${!dr && p ? `<span class="num ${tot(v).net >= tot(p).net ? 'up' : 'dn'}" style="font-size:13px;font-weight:600">${delta(v, p).replace(/<[^>]+>/g, '')}</span>` : ''}</div></div>`; };
-  return shell(`<div class="topbar"><h1>Versions</h1><span class="sp"></span><button class="btn" data-act="newver">+ New</button></div>
+  return shell(`<div class="topbar"><h1>Versions</h1><span class="sp"></span><button class="btn ghost" data-act="ximport">Import Excel</button><button class="btn" data-act="newver">+ New</button></div>
   <p class="mut" style="margin-top:0">Sorted by as-of date. Tap one to open it. Use ✎ to rename.</p>
   ${all.length ? '' : '<div class="card mut">No versions yet.</div>'}
   <div class="vlist">${all.map(card).join('')}</div>
@@ -209,6 +210,9 @@ function settings() {
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="blur" ${s.blur ? 'checked' : ''}> Hide amounts on screen (privacy blur)</label>
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="showPersonal" ${s.showPersonal ? 'checked' : ''}> Count personal property (furniture, electronics) in net worth</label></div>
   <div class="card"><h3>Categories</h3><p class="mut">Untick categories you never use to hide them from the Add dropdown.</p>${ALL.filter(c => c.kind).map(c => `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" style="width:auto;min-height:0" data-cat="${esc(c.cat)}" ${s.hiddenCats.includes(c.cat) ? '' : 'checked'}> ${esc(c.cat)} <span class="mut">${c.kind}</span></label>`).join('')}</div>
+  <div class="card"><h3>Excel import and export</h3><p class="mut">Fill one simple sheet to load your data quickly, or export any version in the same format. Works offline.</p>
+  <div class="row" style="flex-wrap:wrap"><button class="btn sec" data-act="xltemplate">Download template</button><button class="btn" data-act="ximport">Import from Excel</button></div>
+  ${S.versions.length ? `<label>Export a version</label><div class="row"><select data-xv class="sp">${S.versions.map(v => `<option value="${v.id}">${esc(v.name)} (${esc(v.asOf)})</option>`).join('')}</select><button class="btn ghost" data-act="xexport">Export</button></div>` : ''}</div>
   ${Cloud.active ? cloudCard() : `<div class="card"><h3>Security and backup</h3><p class="mut">Data is encrypted on this device (AES-256-GCM). Last backup: ${s.lastBackup ? new Date(s.lastBackup).toLocaleDateString() : 'never'}${!s.lastBackup || Date.now() - new Date(s.lastBackup) > 30 * 864e5 ? ' <span class="chip warn">backup due</span>' : ''}</p>
   <div class="row" style="flex-wrap:wrap"><button class="btn" data-act="backup">Download encrypted backup</button><button class="btn sec" data-act="exportjson">Export JSON (unencrypted)</button><button class="btn sec" data-act="chpw">Change password</button><button class="btn sec" data-act="lockapp">Lock now</button></div></div>
   <div class="card"><h3>Google account sync</h3><p class="mut">Sign in with Google to sync encrypted data across devices. Your current on-device data stays separate; use a backup export if you want to copy it over.</p><button class="btn ghost" data-act="google">Continue with Google</button></div>
@@ -329,6 +333,41 @@ function render() {
 }
 const pwScore = p => Math.min(4, (p.length >= 8) + (p.length >= 12) + (/[A-Z]/.test(p) && /[a-z]/.test(p)) + (/\d/.test(p) && /[^A-Za-z0-9]/.test(p)));
 function download(name, text, type = 'application/json') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
+function downloadBlob(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+const fileSafe = t => String(t).replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'version';
+let IMP = null;
+function pickXlsx(cb) { const i = document.createElement('input'); i.type = 'file'; i.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; i.onchange = async () => { if (i.files[0]) cb(await i.files[0].arrayBuffer(), i.files[0].name); }; i.click(); }
+function importSheet() {
+  const head = `<div class="grab"></div><div class="row"><h2 class="sp">Import from Excel</h2><button class="btn ghost" data-act="closesheet">✕</button></div><p class="mut">${esc(IMP.file)}</p>`;
+  if (IMP.errors.length) return head + `<div class="warnbox"><b>${IMP.errors.length} problem${IMP.errors.length > 1 ? 's' : ''} found.</b> Nothing was imported. Fix these in the file and try again.</div><ul class="errs">${IMP.errors.slice(0, 20).map(e => `<li>${esc(e)}</li>`).join('')}</ul>${IMP.errors.length > 20 ? `<p class="mut">…and ${IMP.errors.length - 20} more.</p>` : ''}<div class="two2" style="margin-top:14px"><button class="btn ghost" data-act="xltemplate">Download template</button><button class="btn" data-act="ximport">Choose file again</button></div>`;
+  const t = totals(IMP.items, S.rates, opts()), sv = S.versions;
+  const mode = IMP.mode, tgt = sv.find(v => v.id === IMP.target) || sv[0];
+  const modes = [['new', 'Create a new version', 'Adds the imported rows as a new saved version.'], ...(sv.length ? [['add', 'Add to an existing version', 'Appends the rows to the version you pick.'], ['replace', 'Replace an existing version’s items', 'Swaps its items for the imported ones. The last 5 states are kept for undo.']] : [])];
+  return head + `<div class="two2"><div class="stat"><span>Rows ready</span><b>${IMP.items.length}</b><small>${IMP.items.filter(i => i.kind === 'asset').length} assets · ${IMP.items.filter(i => i.kind === 'liability').length} liabilities</small></div><div class="stat"><span>Net worth</span><b class="num">${money(t.net, 1)}</b><small>at current rates</small></div></div>
+  <div class="gc" style="margin-top:12px;max-height:200px;overflow:auto">${IMP.items.slice(0, 40).map(i => `<div class="gi"><span class="sp"><b>${esc(i.name)}</b><small>${esc(i.cat)} · ${esc(i.sub)}</small></span><span class="num ${i.kind === 'liability' ? 'l' : ''}">${i.kind === 'liability' ? '-' : ''}${money(itemValue(i, S.rates))}</span></div>`).join('')}${IMP.items.length > 40 ? `<div class="gi mut">…and ${IMP.items.length - 40} more</div>` : ''}</div>
+  <div class="radios">${modes.map(([k, l, d]) => `<button class="rad ${mode === k ? 'on' : ''}" role="radio" aria-checked="${mode === k}" data-act="impmode" data-k="${k}"><i></i><span><b>${l}</b><small>${d}</small></span></button>`).join('')}</div>
+  ${mode === 'new' ? `<label>Version name</label><input data-imp="name" value="${esc(IMP.name)}"><label>As-of date</label><input type="date" data-imp="asOf" value="${esc(IMP.asOf)}">` : `<label>Version</label><select data-imp="target">${sv.map(v => `<option value="${v.id}" ${v.id === (tgt && tgt.id) ? 'selected' : ''}>${esc(v.name)} (${esc(v.asOf)})</option>`).join('')}</select>`}
+  <div class="err" id="err"></div><button class="btn ${mode === 'replace' ? 'warn' : ''} block" style="margin-top:14px" data-act="impgo">${mode === 'new' ? 'Import as new version' : mode === 'add' ? 'Add rows' : 'Replace items'}</button>`;
+}
+async function doImport() {
+  const now = new Date().toISOString();
+  if (IMP.mode === 'new') {
+    const name = IMP.name.trim(); if (!name) return $('#err').textContent = 'Give the version a name.';
+    if (S.versions.some(v => v.name.toLowerCase() === name.toLowerCase())) return $('#err').textContent = 'A version with this name already exists.';
+    S.versions.push({ id: uid(), name, asOf: IMP.asOf || today(), status: 'saved', notes: '', capturedAt: now, modifiedAt: now, items: IMP.items, rates: JSON.parse(JSON.stringify(S.rates)), history: [] });
+  } else {
+    const v = S.versions.find(x => x.id === (IMP.target || S.versions[0].id));
+    if (IMP.mode === 'replace') v.history = [...(v.history || []), { at: now, copy: JSON.parse(JSON.stringify({ name: v.name, asOf: v.asOf, items: v.items, rates: v.rates })) }].slice(-5);
+    v.items = IMP.mode === 'replace' ? IMP.items : [...v.items, ...IMP.items]; v.modifiedAt = now;
+  }
+  await persist(); sheet(''); toast(IMP.items.length + ' rows imported'); IMP = null; go('versions');
+}
+function startImport() {
+  pickXlsx(async (buf, name) => {
+    try { const r = await parseWorkbook(buf, uid); IMP = { ...r, file: name, mode: 'new', name: r.meta.name ? r.meta.name + ' (imported)' : suggestName(), asOf: /^\d{4}-\d{2}-\d{2}$/.test(r.meta.asOf) ? r.meta.asOf : today(), target: S.versions[0]?.id }; if (S.versions.some(v => v.name.toLowerCase() === IMP.name.toLowerCase())) IMP.name = suggestName(); sheet(importSheet()); }
+    catch (e) { toast(e.message); }
+  });
+}
 function pick(cb) { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => cb(await i.files[0].text()); i.click(); }
 function promptSheet(title, label, cta, act, extra = '') { sheet(`<div class="row"><h2 class="sp">${title}</h2><button class="btn ghost" data-act="closesheet">✕</button></div><label>${label}</label><input id="pw" type="password">${extra}<div class="err" id="err"></div><button class="btn block" style="margin-top:14px" data-act="${act}">${cta}</button>`); }
 
@@ -376,8 +415,9 @@ document.addEventListener('click', async e => {
         <button class="btn sec block" data-act="vact" data-id="${id}" data-k="rename">Rename / change date</button><br><br><button class="btn sec block" data-act="vact" data-id="${id}" data-k="dup">Duplicate</button><br><br>
         ${v.status === 'saved' ? `<button class="btn sec block" data-act="vact" data-id="${id}" data-k="pin">${S.pinned === id ? 'Unpin from dashboard' : 'Pin to dashboard'}</button><br><br>` : ''}
         ${v.history?.length ? `<button class="btn sec block" data-act="vact" data-id="${id}" data-k="undo">Undo last overwrite (${v.history.length} kept)</button><br><br>` : ''}
-        <button class="btn warn block" data-act="vact" data-id="${id}" data-k="del">Delete</button>`); break; }
+        <button class="btn sec block" data-act="vact" data-id="${id}" data-k="xlsx">Export to Excel</button><br><br><button class="btn warn block" data-act="vact" data-id="${id}" data-k="del">Delete</button>`); break; }
       case 'vact': { const v = S.versions.find(x => x.id === id), k = el.dataset.k;
+        if (k === 'xlsx') { downloadBlob('Worthy-' + fileSafe(v.name) + '.xlsx', await exportVersion(v)); sheet(''); break; }
         if (k === 'rename') { sheet(`<h2>Rename</h2><label>Name</label><input data-rn="name" value="${esc(v.name)}"><label>As-of date</label><input type="date" data-rn="asOf" value="${esc(v.asOf)}"><button class="btn block" style="margin-top:14px" data-act="dorename" data-id="${id}">Save</button>`); break; }
         if (k === 'dup') { let n = v.name + ' copy', i = 2; while (S.versions.some(x => x.name === n)) n = v.name + ' copy ' + i++; S.versions.push({ ...JSON.parse(JSON.stringify(v)), id: uid(), name: n, history: [], capturedAt: new Date().toISOString(), modifiedAt: new Date().toISOString() }); toast('Duplicated'); }
         if (k === 'pin') S.pinned = S.pinned === id ? null : id;
@@ -393,6 +433,11 @@ document.addEventListener('click', async e => {
       case 'dupitem': { const it = compileItem(); it.id = uid(); it.name += ' copy'; W.items.push(it); sheet(''); render(); break; }
       case 'delitem': W.items = W.items.filter(i => i.id !== F.id); sheet(''); render(); break;
       case 'closesheet': sheet(''); break;
+      case 'xltemplate': el.disabled = true; downloadBlob('Worthy-template.xlsx', await buildTemplate()); el.disabled = false; break;
+      case 'ximport': startImport(); break;
+      case 'xexport': { const v = S.versions.find(x => x.id === ($('[data-xv]')?.value || id)); if (!v) return toast('Pick a version first'); el.disabled = true; downloadBlob('Worthy-' + fileSafe(v.name) + '.xlsx', await exportVersion(v)); el.disabled = false; break; }
+      case 'impmode': IMP.mode = el.dataset.k; sheet(importSheet()); break;
+      case 'impgo': await doImport(); break;
       case 'editlatest': startEdit(S.versions.find(v => v.id === id)); break;
       case 'ownerf': W.ownerFilter = el.dataset.k; render(); break;
       case 'closeedit': if (!W.items.length || confirm('Leave without saving? Unsaved changes will be lost.')) { W = null; go('versions'); } break;
@@ -415,12 +460,14 @@ document.addEventListener('input', e => {
   if (t.id === 'pw1') $('#meter').style.width = pwScore(t.value) * 25 + '%', $('#meter').style.background = ['#B45309', '#B45309', '#E3B450', '#4FA37C', '#7fe0b0'][pwScore(t.value)];
   if (t.dataset.f && F) { F[t.dataset.f] = t.value; const k = t.dataset.f; if (['cat', 'sub', 'cur', 'purity', 'liq', 'owner'].includes(k)) { if (k === 'cat') { F.sub = ''; } if (k === 'sub') { const s = spec(F.kind, F.cat, F.sub); F.liq = s?.liq; } refreshItemSheet(); } else if ($('#prev')) $('#prev').textContent = (F.kind === 'liability' ? '-' : '') + fmt(itemValue(compileItem(), W.rates)); }
   if (t.dataset.w && W) W[t.dataset.w] = t.value;
+  if (t.dataset.imp && IMP) IMP[t.dataset.imp] = t.value;
   if (t.dataset.sd) SD[t.dataset.sd] = t.type === 'checkbox' ? t.checked : t.value;
   if (t.dataset.rate) { const v = parseFloat(t.value); S.rates.over ||= {}; if (v > 0) S.rates.over[t.dataset.rate] = v; else delete S.rates.over[t.dataset.rate]; persist(); }
   if (t.dataset.prem) { S.rates.premium[t.dataset.prem] = parseFloat(t.value) || 0; persist(); }
 });
 document.addEventListener('change', async e => {
   const t = e.target;
+  if (t.dataset.imp === 'target' && IMP) { IMP.target = t.value; }
   if (t.dataset.pin) { S.pinned = t.value; await persist(); render(); }
   if (t.dataset.set) { S.settings[t.dataset.set] = t.value; await persist(); render(); }
   if (t.dataset.chk) { S.settings[t.dataset.chk] = t.checked; await persist(); render(); }
