@@ -1,4 +1,5 @@
 import { Vault } from './vault.js';
+import { Cloud, configured } from './sync.js';
 import { CATALOG, LIABILITIES, ALL, OWNERS, LIQ, CURRENCIES, PURITY, spec } from './catalog.js';
 import { toMinor, itemValue, totals, byCategory, fmt, purityFactor, metalRate, fxRate } from './calc.js';
 
@@ -15,7 +16,7 @@ let hideSheetFn = null, unlockedAt = 0, hiddenAt = 0;
 const newState = () => ({ settings: { fmt: 'in', blur: false, showPersonal: false, hiddenCats: [], lastBackup: null }, versions: [], pinned: null, rates: DEFAULT_RATES() });
 const opts = () => ({ fmtStyle: S?.settings.fmt, showPersonal: S?.settings.showPersonal });
 const money = (m, c) => fmt(m, { ...opts(), compact: c });
-const persist = async () => { await Vault.save(S); };
+const persist = async () => { if (Cloud.active) Cloud.queue(S); else await Vault.save(S); };
 function toast(t) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 2600); }
 function go(r) { route = r; location.hash = r; render(); }
 function sheet(html) { $('#sheet').innerHTML = html ? `<div class="sheet">${html}</div>` : ''; }
@@ -84,6 +85,20 @@ function setpw() {
   <button class="btn gold block" style="margin-top:16px" data-act="createvault">Create encrypted vault</button>
   <button class="btn ghost block" style="margin-top:8px;color:#fff" data-act="back">Back</button></div></div>`;
 }
+function cloudsetup() {
+  return `<div class="full"><div>${logo}<h1>Set a sync passphrase</h1><p class="mut">Signed in as ${esc(Cloud.user?.email)}. Your data is encrypted on this device before it is uploaded, using this passphrase. Google sign-in alone cannot read it, and neither can we. Pick something you will remember.</p>
+  <label>Sync passphrase (8+ characters)</label><input id="pw1" type="password" autocomplete="new-password"><div class="bar"><i id="meter" style="width:0"></i></div>
+  <label>Confirm passphrase</label><input id="pw2" type="password" autocomplete="new-password"><div class="err" id="err"></div>
+  <button class="btn gold block" style="margin-top:16px" data-act="cloudcreate">Create encrypted cloud vault</button>
+  <button class="btn ghost block" style="margin-top:8px;color:#fff" data-act="cloudout">Sign out</button></div></div>`;
+}
+function cloudlock(msg) {
+  return `<div class="full"><div>${logo}<h1>Unlock your data</h1><p class="mut">Signed in as ${esc(Cloud.user?.email)}. Enter your sync passphrase to decrypt it on this device.</p>
+  <label id="lbl">Sync passphrase</label><input id="pw" type="password" autocomplete="current-password" data-enter="unlock"><div class="err" id="err">${msg || ''}</div>
+  <button class="btn gold block" style="margin-top:14px" data-act="cloudunlock">Unlock</button>
+  <p class="mut" style="text-align:center"><a href="#" data-act="usekey" style="color:var(--lgold)">Forgot passphrase? Use recovery key</a></p>
+  <button class="btn ghost block" style="color:#fff" data-act="cloudout">Sign out</button></div></div>`;
+}
 function reckey(k) {
   return `<div class="full"><div>${logo}<h1>Save your recovery key</h1><p class="mut">If you forget your password, this key is the only way back in. Without the password or this key, nobody can recover your data.</p>
   <div class="rk">${k}</div><button class="btn sec block" data-act="copykey" data-k="${k}">Copy key</button>
@@ -94,7 +109,8 @@ function lock(msg) {
   return `<div class="full"><div>${logo}<h1>Worthy</h1><p class="tag">Know Your Worth. Make It Worthy.</p>
   <label id="lbl">App password</label><input id="pw" type="password" autocomplete="current-password" data-enter="unlock"><div class="err" id="err">${msg || ''}</div>
   <button class="btn gold block" style="margin-top:14px" data-act="unlock">Unlock</button>
-  <p class="mut" style="text-align:center"><a href="#" data-act="usekey" style="color:var(--lgold)">Forgot password? Use recovery key</a></p></div></div>`;
+  <p class="mut" style="text-align:center"><a href="#" data-act="usekey" style="color:var(--lgold)">Forgot password? Use recovery key</a></p>
+  <p class="mut" style="text-align:center"><a href="#" data-act="google" style="color:var(--lgold)">Sign in with Google instead</a></p></div></div>`;
 }
 const NAV = [['home', '⌂', 'Home'], ['versions', '☰', 'Versions'], ['add', '+', 'Add'], ['rates', '₹', 'Rates'], ['settings', '⚙', 'Settings']];
 function shell(body) {
@@ -159,10 +175,17 @@ function settings() {
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="blur" ${s.blur ? 'checked' : ''}> Hide amounts on screen (privacy blur)</label>
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="showPersonal" ${s.showPersonal ? 'checked' : ''}> Count personal property (furniture, electronics) in net worth</label></div>
   <div class="card"><h3>Categories</h3><p class="mut">Untick categories you never use to hide them from the Add dropdown.</p>${ALL.filter(c => c.kind).map(c => `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" style="width:auto;min-height:0" data-cat="${esc(c.cat)}" ${s.hiddenCats.includes(c.cat) ? '' : 'checked'}> ${esc(c.cat)} <span class="mut">${c.kind}</span></label>`).join('')}</div>
-  <div class="card"><h3>Security and backup</h3><p class="mut">Data is encrypted on this device (AES-256-GCM). Last backup: ${s.lastBackup ? new Date(s.lastBackup).toLocaleDateString() : 'never'}${!s.lastBackup || Date.now() - new Date(s.lastBackup) > 30 * 864e5 ? ' <span class="chip warn">backup due</span>' : ''}</p>
+  ${Cloud.active ? cloudCard() : `<div class="card"><h3>Security and backup</h3><p class="mut">Data is encrypted on this device (AES-256-GCM). Last backup: ${s.lastBackup ? new Date(s.lastBackup).toLocaleDateString() : 'never'}${!s.lastBackup || Date.now() - new Date(s.lastBackup) > 30 * 864e5 ? ' <span class="chip warn">backup due</span>' : ''}</p>
   <div class="row" style="flex-wrap:wrap"><button class="btn" data-act="backup">Download encrypted backup</button><button class="btn sec" data-act="exportjson">Export JSON (unencrypted)</button><button class="btn sec" data-act="chpw">Change password</button><button class="btn sec" data-act="lockapp">Lock now</button></div></div>
-  <div class="card"><h3>Google account sync</h3><p class="mut">Not configured in this build. Needs a Google OAuth client ID and a small sync server.</p><button class="btn ghost" data-act="google">Continue with Google</button></div>
-  <div class="card"><h3 style="color:var(--br)">Delete everything</h3><p class="mut">Erases all data on this device. This cannot be undone.</p><button class="btn warn" data-act="wipe">Delete all data</button></div>`);
+  <div class="card"><h3>Google account sync</h3><p class="mut">Sign in with Google to sync encrypted data across devices. Your current on-device data stays separate; use a backup export if you want to copy it over.</p><button class="btn ghost" data-act="google">Continue with Google</button></div>
+  <div class="card"><h3 style="color:var(--br)">Delete everything</h3><p class="mut">Erases all data on this device. This cannot be undone.</p><button class="btn warn" data-act="wipe">Delete all data</button></div>`}`);
+}
+function cloudCard() {
+  return `<div class="card"><h3>Google account sync</h3><p class="mut">Signed in as ${esc(Cloud.user?.email)}. Encrypted on this device before upload (AES-256-GCM). The server stores only ciphertext.</p>
+  <p class="mut" id="syncstat">${esc(Cloud.status || 'Synced')}${Cloud.lastSync ? ' · last sync ' + Cloud.lastSync.toLocaleTimeString() : ''}</p>
+  <p class="mut">If you edit the same version on two devices, the later save wins and you are told when it replaces another copy.</p>
+  <div class="row" style="flex-wrap:wrap"><button class="btn" data-act="syncnow">Sync now</button><button class="btn sec" data-act="exportjson">Export JSON (unencrypted)</button><button class="btn sec" data-act="chpw">Change passphrase</button><button class="btn sec" data-act="lockapp">Lock now</button><button class="btn sec" data-act="cloudout">Sign out</button></div></div>
+  <div class="card"><h3 style="color:var(--br)">Delete cloud data</h3><p class="mut">Erases your synced data and key from the server and signs you out. Other devices lose access. This cannot be undone.</p><button class="btn warn" data-act="wipe">Delete cloud data</button></div>`;
 }
 function compare(aId, bId) {
   const sv = saved(); aId ||= sv[sv.length - 2]?.id; bId ||= sv[sv.length - 1]?.id;
@@ -259,8 +282,8 @@ function startEdit(v, copyFrom) {
 /* ---------------- Render + events ---------------- */
 function render() {
   const app = $('#app');
-  if (!S && route !== 'setpw' && route !== 'reckey') { if (route !== 'welcome' && route !== 'lock') route = 'welcome'; }
-  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), home, versions, edit: editor, rates, settings, compare: () => compare(W?.a, W?.b) }[route] || home)();
+  if (!S && !['setpw', 'reckey', 'cloudsetup', 'cloudlock', 'welcome', 'lock'].includes(route)) route = 'welcome';
+  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, versions, edit: editor, rates, settings, compare: () => compare(W?.a, W?.b) }[route] || home)();
   if (route === 'compare') { /* uses W as scratch */ }
 }
 const pwScore = p => Math.min(4, (p.length >= 8) + (p.length >= 12) + (/[A-Z]/.test(p) && /[a-z]/.test(p)) + (/\d/.test(p) && /[^A-Za-z0-9]/.test(p)));
@@ -274,7 +297,16 @@ document.addEventListener('click', async e => {
   if (el.tagName === 'A') e.preventDefault();
   try {
     switch (a) {
-      case 'google': toast('Google sign-in needs an OAuth client ID. Use "this device only" for now.'); break;
+      case 'google': if (!configured()) { toast('Cloud sync is not set up in this build yet. Use "this device only".'); break; } el.disabled = true; await Cloud.signIn(); break;
+      case 'cloudcreate': {
+        const p = $('#pw1').value, c = $('#pw2').value;
+        if (p.length < 8) return $('#err').textContent = 'Use at least 8 characters.'; if (p !== c) return $('#err').textContent = 'Passphrases do not match.';
+        el.disabled = true; el.textContent = 'Encrypting…'; S = newState(); const k = await Cloud.setup(p); Cloud.active = true; await Cloud.flush(S); $('#app').innerHTML = reckey(k); break;
+      }
+      case 'cloudunlock': await doCloudUnlock(false); break;
+      case 'cloudunlockkey': await doCloudUnlock(true); break;
+      case 'cloudout': await Cloud.signOut(); S = null; W = null; sheet(''); if (await Vault.exists()) { route = 'lock'; $('#app').innerHTML = lock(); } else go('welcome'); break;
+      case 'syncnow': { await Cloud.flush(S); const ch = await Cloud.pull(S); if (ch.length) toast('Updated from another device: ' + ch.join(', ')); else toast('Up to date'); render(); break; }
       case 'device': go('setpw'); break;
       case 'back': go('welcome'); break;
       case 'createvault': {
@@ -286,7 +318,7 @@ document.addEventListener('click', async e => {
       case 'copykey': navigator.clipboard?.writeText(el.dataset.k); toast('Copied'); break;
       case 'keydone': if (!$('#saved').checked) return toast('Tick the box once the key is saved'); unlockedAt = Date.now(); fetchRates(); go('home'); break;
       case 'unlock': await doUnlock(false); break;
-      case 'usekey': $('#lbl').textContent = 'Recovery key'; $('#pw').type = 'text'; $('#pw').value = ''; el.parentElement.innerHTML = ''; $('.full button[data-act=unlock]').dataset.act = 'unlockkey'; break;
+      case 'usekey': $('#lbl').textContent = 'Recovery key'; $('#pw').type = 'text'; $('#pw').value = ''; el.parentElement.innerHTML = ''; $('.full button[data-act=unlock],.full button[data-act=cloudunlock]').dataset.act = Cloud.user && route === 'cloudlock' ? 'cloudunlockkey' : 'unlockkey'; break;
       case 'unlockkey': await doUnlock(true); break;
       case 'restore': pick(t => { restoreText = t; promptSheet('Restore backup', 'Backup password', 'Restore', 'dorestore'); }); break;
       case 'dorestore': try { S = await Vault.restoreBackup(restoreText, $('#pw').value, false); S.rates ||= DEFAULT_RATES(); sheet(''); unlockedAt = Date.now(); go('home'); } catch { $('#err').textContent = 'Wrong password or invalid backup.'; } break;
@@ -327,14 +359,14 @@ document.addEventListener('click', async e => {
       case 'refresh': el.disabled = true; el.textContent = 'Fetching…'; await fetchRates(true); render(); break;
       case 'backup': download('worthy-backup-' + today() + '.json', await Vault.exportBackup()); S.settings.lastBackup = new Date().toISOString(); await persist(); render(); break;
       case 'exportjson': if (confirm('This file is NOT encrypted. Keep it somewhere safe.')) download('worthy-export-' + today() + '.json', JSON.stringify(S, null, 1)); break;
-      case 'chpw': promptSheet('Change password', 'New password (8+ characters)', 'Change', 'dochpw'); break;
-      case 'dochpw': { const p = $('#pw').value; if (p.length < 8) return $('#err').textContent = 'Use at least 8 characters.'; await Vault.changePassword(p); sheet(''); toast('Password changed'); break; }
+      case 'chpw': promptSheet(Cloud.active ? 'Change passphrase' : 'Change password', 'New ' + (Cloud.active ? 'passphrase' : 'password') + ' (8+ characters)', 'Change', 'dochpw'); break;
+      case 'dochpw': { const p = $('#pw').value; if (p.length < 8) return $('#err').textContent = 'Use at least 8 characters.'; if (Cloud.active) await Cloud.changePassphrase(p); else await Vault.changePassword(p); sheet(''); toast('Changed'); break; }
       case 'lockapp': lockNow(); break;
-      case 'wipe': if (confirm('Delete ALL data on this device? This cannot be undone.') && prompt('Type DELETE to confirm') === 'DELETE') { await Vault.wipe(); S = null; go('welcome'); } break;
+      case 'wipe': if (Cloud.active) { if (confirm('Delete ALL your synced data from the server? This cannot be undone.') && prompt('Type DELETE to confirm') === 'DELETE') { await Cloud.eraseRemote(); await Cloud.signOut(); S = null; go('welcome'); } break; } if (confirm('Delete ALL data on this device? This cannot be undone.') && prompt('Type DELETE to confirm') === 'DELETE') { await Vault.wipe(); S = null; go('welcome'); } break;
     }
   } catch (err) { console.error(err); toast('Something went wrong: ' + err.message); }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.enter) document.querySelector('[data-act=unlock],[data-act=unlockkey]')?.click(); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.enter) document.querySelector('[data-act=unlock],[data-act=unlockkey],[data-act=cloudunlock],[data-act=cloudunlockkey]')?.click(); });
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'pw1') $('#meter').style.width = pwScore(t.value) * 25 + '%', $('#meter').style.background = ['#B45309', '#B45309', '#E3B450', '#4FA37C', '#7fe0b0'][pwScore(t.value)];
@@ -364,12 +396,35 @@ async function doUnlock(isKey) {
     $('#err').textContent = isKey ? 'That recovery key is not right.' : 'Wrong password.';
   }
 }
-function lockNow() { Vault.lock(); S = null; W = null; sheet(''); route = 'lock'; $('#app').innerHTML = lock(); }
-document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (S && hiddenAt && Date.now() - hiddenAt > 300e3) lockNow(); });
+async function doCloudUnlock(isKey) {
+  const f = JSON.parse(localStorage.getItem('wfail') || '{"n":0,"until":0}');
+  if (Date.now() < f.until) return $('#err').textContent = `Too many attempts. Try again in ${Math.ceil((f.until - Date.now()) / 1000)}s.`;
+  try { await Cloud.unlock($('#pw').value, isKey); } catch {
+    f.n++; if (f.n >= 5) f.until = Date.now() + (f.n >= 10 ? 300e3 : 30e3); localStorage.setItem('wfail', JSON.stringify(f));
+    return $('#err').textContent = isKey ? 'That recovery key is not right.' : 'Wrong passphrase.';
+  }
+  localStorage.removeItem('wfail');
+  const el = $('.full button.gold'); if (el) { el.disabled = true; el.textContent = 'Syncing…'; }
+  try {
+    S = newState(); S.versions = []; Cloud.revs = {}; Cloud.sent = {}; await Cloud.pull(S);
+    S.settings.hiddenCats ||= []; S.rates ||= DEFAULT_RATES(); Cloud.active = true; unlockedAt = Date.now(); Cloud.set('Synced');
+    if (stale(S.rates)) fetchRates();
+    go('home');
+  } catch (err) { console.error(err); Vault.lock(); S = null; $('#err').textContent = 'Could not load your data: ' + err.message; if (el) { el.disabled = false; el.textContent = 'Unlock'; } }
+}
+function lockNow() { Vault.lock(); S = null; W = null; sheet(''); if (Cloud.active) { Cloud.active = false; route = 'cloudlock'; $('#app').innerHTML = cloudlock(); } else { route = 'lock'; $('#app').innerHTML = lock(); } }
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { hiddenAt = Date.now(); if (S && Cloud.active) Cloud.flush(S); }
+  else if (S && hiddenAt && Date.now() - hiddenAt > 300e3) lockNow();
+  else if (S && Cloud.active) { try { await Cloud.flush(S); const ch = await Cloud.pull(S); if (ch.length) { toast('Updated from another device: ' + ch.join(', ')); if (route !== 'edit') render(); } } catch (e) { console.error(e); } }
+});
+Cloud.onNotice = t => toast(t);
+Cloud.onStatus = t => { const e = $('#syncstat'); if (e) e.textContent = t; };
 window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== route && S && ['home', 'versions', 'rates', 'settings'].includes(h)) { route = h; render(); } });
 
 (async () => {
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+  try { if (configured() && await Cloud.init()) { route = (await Cloud.hasProfile()) ? 'cloudlock' : 'cloudsetup'; return render(); } } catch (e) { console.error(e); toast('Could not reach sync: ' + e.message); }
   if (await Vault.exists()) { route = 'lock'; $('#app').innerHTML = lock(); } else { route = 'welcome'; render(); }
 })();
