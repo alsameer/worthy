@@ -11,7 +11,7 @@ Device-only mode needs none of this. Do it once; about 15 minutes.
 1. console.cloud.google.com → create a project (or reuse one).
 2. **APIs & Services → OAuth consent screen** (Google Auth platform → Branding): app name Worthy, your email as support and developer contact. Audience: **External**. Scopes: only the defaults (email, profile, openid). Click **Publish app** so you are not limited to test users.
 3. **Credentials → Create credentials → OAuth client ID** → type **Web application**.
-   - **Authorized JavaScript origins:** your site, e.g. `https://worthy.vercel.app` (and `http://localhost:8000` for testing).
+   - **Authorized JavaScript origins:** your site, `https://worthy-lyart.vercel.app` (and `https://worthy.vercel.app` if used) (and `http://localhost:8000` for testing).
    - **Authorized redirect URIs:** `https://<your-project-ref>.supabase.co/auth/v1/callback` (Supabase shows this exact value on its Google provider page, step 3 below).
 4. **Create**, then copy the **Client ID** and **Client secret**.
 
@@ -20,8 +20,8 @@ Device-only mode needs none of this. Do it once; about 15 minutes.
 
 ## 4. Allow your site to receive the login
 **Authentication → URL Configuration**:
-- **Site URL:** `https://worthy.vercel.app` (or `https://alsameer.github.io/worthy` if you stay on GitHub Pages).
-- **Redirect URLs:** add the same address with `/**`, e.g. `https://worthy.vercel.app/**`, plus `http://localhost:8000/**` for local testing. For GitHub Pages add `https://alsameer.github.io/worthy/**`.
+- **Site URL:** `https://worthy-lyart.vercel.app`.
+- **Redirect URLs:** add the same address with `/**`, `https://worthy-lyart.vercel.app/**` (and `https://worthy.vercel.app/**` if you use that name), plus `http://localhost:8000/**` for local testing. For GitHub Pages add `https://alsameer.github.io/worthy/**`.
 
 ## 5. Put the two public values in the app
 Edit `config.js`: set `SUPABASE_URL` and `SUPABASE_ANON_KEY`, commit, deploy. Open the site, tap **Continue with Google**, choose a sync passphrase, and save the recovery key.
