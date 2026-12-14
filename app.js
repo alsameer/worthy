@@ -73,6 +73,12 @@ function delta(cur, prev) {
 /* ---------------- Screens ---------------- */
 const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke="#006845" stroke-width="9"/><path d="M32 10a22 22 0 0 1 22 22" fill="none" stroke="#E3B450" stroke-width="9" stroke-linecap="round"/></svg>`;
 const logo = `<span class="logo">${LOGO}</span>`;
+function aboutSheet() {
+  const pts = [['Assets and liabilities', 'Add what you own and owe from simple dropdowns, with Indian asset types and ₹ as the base currency.'], ['Named versions', 'Save your position as dated versions and watch your net worth move from one to the next.'], ['Rates when you want them', 'Gold, silver and currency rates are fetched only when you ask, and each saved version keeps its own.'], ['Private by design', 'Sync across devices with Google, or stay device-only. Either way your data is encrypted before it is stored.'], ['Excel in and out', 'Load your data from a simple template and export any version back to Excel.']];
+  return `<div class="grab"></div><div class="about"><div class="row"><span class="logo">${LOGO}</span><div class="sp"><b class="wm2">Worthy</b><div class="gold-t">Know Your Worth. Make It Worthy.</div></div><button class="btn ghost" data-act="closesheet" aria-label="Close">✕</button></div>
+  <p class="lead2">Worthy is a simple, private net worth tracker. Enter everything you own and owe, save it as a version, and see where you stand.</p>
+  <ul>${pts.map(([h, d]) => `<li><b>${h}</b><span>${d}</span></li>`).join('')}</ul><p class="mut" style="margin:14px 0 0">Manual entry only. No bank or broker links.</p></div>`;
+}
 function welcome() {
   return `<div class="full wide"><div class="split"><div class="brandrow">${logo}<span class="wm">Worthy</span></div>
   <div><h1 class="hl">Know Your Worth.<br><span>Make It Worthy.</span></h1>
@@ -81,7 +87,7 @@ function welcome() {
   <div class="ctas"><button class="pill white" data-act="google"><span class="g">G</span>Continue with Google</button>
   <button class="pill line" data-act="device"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>Use on this device only</button>
   <p class="fine">Google syncs across devices. Device-only needs no account: your data stays on this device, encrypted with a password you set.</p>
-  <p class="fine"><a href="#restore" data-act="restore" style="color:var(--lgold)">Restore from an encrypted backup</a></p></div></div></div>`;
+  <p class="fine"><a href="#restore" data-act="restore" style="color:var(--lgold)">Restore from an encrypted backup</a> · <a href="#about" data-act="about" style="color:var(--lgold)">About Worthy</a></p></div></div></div>`;
 }
 function setpw() {
   return `<div class="full"><div>${logo}<h1>Set an app password</h1><p class="mut">It encrypts your data on this device. It is never stored or sent anywhere.</p>
@@ -115,7 +121,7 @@ function lock(msg) {
   <label id="lbl">App password</label><input id="pw" type="password" autocomplete="current-password" data-enter="unlock"><div class="err" id="err">${msg || ''}</div>
   <button class="btn gold block" style="margin-top:14px" data-act="unlock">Unlock</button>
   <p class="mut" style="text-align:center"><a href="#" data-act="usekey" style="color:var(--lgold)">Forgot password? Use recovery key</a></p>
-  <p class="mut" style="text-align:center"><a href="#" data-act="google" style="color:var(--lgold)">Sign in with Google instead</a></p></div></div>`;
+  <p class="mut" style="text-align:center"><a href="#" data-act="google" style="color:var(--lgold)">Sign in with Google instead</a> · <a href="#" data-act="about" style="color:var(--lgold)">About</a></p></div></div>`;
 }
 const ICONS = {
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', versions: '<path d="M4 7h16M4 12h16M4 17h10"/>', add: '<path d="M12 5v14M5 12h14"/>',
@@ -210,6 +216,7 @@ function settings() {
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="blur" ${s.blur ? 'checked' : ''}> Hide amounts on screen (privacy blur)</label>
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="showPersonal" ${s.showPersonal ? 'checked' : ''}> Count personal property (furniture, electronics) in net worth</label></div>
   <div class="card"><h3>Categories</h3><p class="mut">Untick categories you never use to hide them from the Add dropdown.</p>${ALL.filter(c => c.kind).map(c => `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" style="width:auto;min-height:0" data-cat="${esc(c.cat)}" ${s.hiddenCats.includes(c.cat) ? '' : 'checked'}> ${esc(c.cat)} <span class="mut">${c.kind}</span></label>`).join('')}</div>
+  <div class="card row"><span class="logo sm">${LOGO}</span><span class="sp"><h3>About Worthy</h3><span class="mut">What it is and what it does</span></span><button class="btn ghost" data-act="about">About</button></div>
   <div class="card"><h3>Excel import and export</h3><p class="mut">Fill one simple sheet to load your data quickly, or export any version in the same format. Works offline.</p>
   <div class="row" style="flex-wrap:wrap"><button class="btn sec" data-act="xltemplate">Download template</button><button class="btn" data-act="ximport">Import from Excel</button></div>
   ${S.versions.length ? `<label>Export a version</label><div class="row"><select data-xv class="sp">${S.versions.map(v => `<option value="${v.id}">${esc(v.name)} (${esc(v.asOf)})</option>`).join('')}</select><button class="btn ghost" data-act="xexport">Export</button></div>` : ''}</div>
@@ -433,6 +440,7 @@ document.addEventListener('click', async e => {
       case 'dupitem': { const it = compileItem(); it.id = uid(); it.name += ' copy'; W.items.push(it); sheet(''); render(); break; }
       case 'delitem': W.items = W.items.filter(i => i.id !== F.id); sheet(''); render(); break;
       case 'closesheet': sheet(''); break;
+      case 'about': sheet(aboutSheet()); break;
       case 'xltemplate': el.disabled = true; downloadBlob('Worthy-template.xlsx', await buildTemplate()); el.disabled = false; break;
       case 'ximport': startImport(); break;
       case 'xexport': { const v = S.versions.find(x => x.id === ($('[data-xv]')?.value || id)); if (!v) return toast('Pick a version first'); el.disabled = true; downloadBlob('Worthy-' + fileSafe(v.name) + '.xlsx', await exportVersion(v)); el.disabled = false; break; }
