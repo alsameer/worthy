@@ -8,12 +8,15 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Math.random().toString(36).slice(2, 10);
 const today = () => new Date().toISOString().slice(0, 10);
+const APP_VERSION = '1.1';
+const dt = iso => { const d = new Date(iso + 'T00:00:00'); return isNaN(d) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 const COLORS = ['#006845', '#E3B450', '#06392A', '#4FA37C', '#B45309', '#8CC9A9', '#C9962B', '#2F7F5E', '#D98B4B', '#A8D5BD', '#7A6A2E', '#5C6F66', '#3E8E6D', '#F0C860'];
 
 const DEFAULT_RATES = () => ({ fetchedAt: null, source: 'Manual values (live rates not fetched)', fx: { USD: 85, EUR: 92, GBP: 107, AED: 23.1, SGD: 63, CAD: 61, AUD: 55, JPY: 0.56, CHF: 95 }, metal: { gold: 12500, silver: 150, platinum: 3300 }, premium: { gold: 0, silver: 0, platinum: 0 }, over: {} });
 let S = null;           // decrypted app state
 let route = 'welcome', W = null; // W = working copy of version being edited
-let hideSheetFn = null, unlockedAt = 0, hiddenAt = 0;
+let initErr = '', hideSheetFn = null, unlockedAt = 0, hiddenAt = 0;
 const newState = () => ({ settings: { fmt: 'in', blur: false, showPersonal: false, hiddenCats: [], lastBackup: null }, versions: [], pinned: null, rates: DEFAULT_RATES() });
 const opts = () => ({ fmtStyle: S?.settings.fmt, showPersonal: S?.settings.showPersonal });
 const money = (m, c) => fmt(m, { ...opts(), compact: c });
@@ -74,19 +77,17 @@ function delta(cur, prev) {
 const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke="#006845" stroke-width="9"/><path d="M32 10a22 22 0 0 1 22 22" fill="none" stroke="#E3B450" stroke-width="9" stroke-linecap="round"/></svg>`;
 const logo = `<span class="logo">${LOGO}</span>`;
 function aboutSheet() {
-  const pts = [['Assets and liabilities', 'Add what you own and owe from simple dropdowns, with Indian asset types and ₹ as the base currency.'], ['Named versions', 'Save your position as dated versions and watch your net worth move from one to the next.'], ['Rates when you want them', 'Gold, silver and currency rates are fetched only when you ask, and each saved version keeps its own.'], ['Private by design', 'Sync across devices with Google, or stay device-only. Either way your data is encrypted before it is stored.'], ['Excel in and out', 'Load your data from a simple template and export any version back to Excel.']];
+  const pts = [['Track what you own and owe', 'Pick from simple lists with Indian asset types. ₹ is the base currency.'], ['Save dated versions', 'Watch your net worth move from one version to the next.'], ['Private by design', 'Sync with Google or stay device-only. Data is encrypted before it is stored.']];
   return `<div class="grab"></div><div class="about"><div class="row"><span class="logo">${LOGO}</span><div class="sp"><b class="wm2">Worthy</b><div class="gold-t">Know Your Worth. Make It Worthy.</div></div><button class="btn ghost" data-act="closesheet" aria-label="Close">✕</button></div>
-  <p class="lead2">Worthy is a simple, private net worth tracker. Enter everything you own and owe, save it as a version, and see where you stand.</p>
-  <ul>${pts.map(([h, d]) => `<li><b>${h}</b><span>${d}</span></li>`).join('')}</ul><p class="mut" style="margin:14px 0 0">Manual entry only. No bank or broker links.</p></div>`;
+  <ul>${pts.map(([h, d]) => `<li><b>${h}</b><span>${d}</span></li>`).join('')}</ul><p class="mut" style="margin:14px 0 0">Manual entry only. No bank or broker links. Version ${APP_VERSION}.</p></div>`;
 }
 function welcome() {
   return `<div class="full wide"><div class="split"><div class="brandrow">${logo}<span class="wm">Worthy</span></div>
   <div><h1 class="hl">Know Your Worth.<br><span>Make It Worthy.</span></h1>
-  <p class="lead">Everything you own and owe, saved as dated versions. Watch your net worth move from one version to the next.</p>
-  <ul class="pts"><li>Manual entry. No bank or broker links.</li><li>Live gold, silver and currency rates, only when you ask.</li><li>Works without an account if you prefer.</li></ul></div>
+  <p class="lead">Everything you own and owe, saved as dated versions. Manual entry, no bank links.</p></div>
   <div class="ctas"><button class="pill white" data-act="google"><span class="g">G</span>Continue with Google</button>
   <button class="pill line" data-act="device"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>Use on this device only</button>
-  <p class="fine">Google syncs across devices. Device-only needs no account: your data stays on this device, encrypted with a password you set.</p>
+  ${initErr ? `<p class="fine" style="color:#F3B27A">${esc(initErr)}</p>` : ''}<p class="fine">Google syncs across devices. Device-only needs no account: your data stays on this device, encrypted with a password you set.</p>
   <p class="fine"><a href="#restore" data-act="restore" style="color:var(--lgold)">Restore from an encrypted backup</a> · <a href="#about" data-act="about" style="color:var(--lgold)">About Worthy</a></p></div></div></div>`;
 }
 function setpw() {
@@ -130,19 +131,18 @@ const NAV = [['home', 'Home'], ['versions', 'Versions'], ['add', 'Add item'], ['
 const initial = () => (Cloud.user?.email || 'D')[0].toUpperCase();
 function syncBanner() { return Cloud.active && /^Not synced/.test(Cloud.status) ? `<div class="banner" id="syncbanner"><span class="sp">${esc(Cloud.status)}. Your latest changes are not saved to the cloud yet.</span><button class="btn gold" data-act="syncnow">Retry</button></div>` : ''; }
 function shell(body) {
-  const cur = route === 'edit' || route === 'compare' ? 'versions' : route;
+  const cur = route === 'edit' || route === 'compare' ? 'versions' : route.startsWith('set-') ? 'settings' : route;
   const user = Cloud.active ? `<div class="usr"><span class="av">${esc(initial())}</span><span><b>${esc((Cloud.user.email || '').split('@')[0])}</b><small>Signed in with Google</small></span></div>` : `<div class="usr"><span class="av">D</span><span><b>Device-only</b><small>Encrypted on this device</small></span></div>`;
-  return `<div class="shell ${S.settings.blur ? 'blur' : ''} ${route === 'edit' ? 'editing' : ''}"><nav class="nav" aria-label="Main"><div class="brand">${logo}<span><b>Worthy</b><small>Know Your Worth. Make It Worthy.</small></span></div>${NAV.map(([k, l]) => `<button data-act="nav" data-k="${k}" class="${k === 'add' ? 'add' : cur === k ? 'on' : ''}" aria-label="${l}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k === 'add' ? 2.4 : 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg><span class="lb">${l}</span></button>`).join('')}<span class="sp"></span>${user}</nav><main class="main">${syncBanner()}${body}</main></div>`;
+  return `<div class="shell ${S.settings.blur ? 'blur' : ''} ${route === 'edit' ? 'editing' : ''} ${route === 'compare' || route.startsWith('set-') ? 'narrow' : ''}"><nav class="nav" aria-label="Main"><div class="brand">${logo}<span><b>Worthy</b><small>Know Your Worth. Make It Worthy.</small></span></div>${NAV.map(([k, l]) => `<button data-act="nav" data-k="${k}" class="${k === 'add' ? 'add' : cur === k ? 'on' : ''}" aria-label="${l}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k === 'add' ? 2.4 : 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg><span class="lb">${l}</span></button>`).join('')}<span class="sp"></span>${user}</nav><main class="main">${syncBanner()}${body}</main></div>`;
 }
 function ratesStrip() {
   const r = S.rates;
-  if (!r.fetchedAt) return `<section class="card"><div class="row"><h3 class="sp">Gold and currency rates</h3><a href="#" data-act="nav" data-k="rates" style="font-size:13px;font-weight:600">Set up</a></div><p class="mut" style="margin:6px 0 0">Rates are manual and nothing is fetched automatically. Open Rates and tap “Fetch live rates” if you want live gold, silver and currency values.</p></section>`;
-  const chips = [['Gold 24K /g', fmt(metalRate(r, 'gold') * 100)], ['Silver /g', fmt(metalRate(r, 'silver') * 100)], ['USD', '₹' + fxRate(r, 'USD').toFixed(2)], ['EUR', '₹' + fxRate(r, 'EUR').toFixed(2)], ['GBP', '₹' + fxRate(r, 'GBP').toFixed(2)]];
-  return `<section><div class="row" style="margin-bottom:8px"><h3 class="sp">Live rates</h3><a href="#" data-act="nav" data-k="rates" style="font-size:13px;font-weight:600">See all</a></div><div class="chips">${chips.map(([k, v]) => `<div class="rc"><span>${k}</span><b class="num">${v}</b></div>`).join('')}</div><p class="mut" style="margin:6px 0 0;font-size:12px">Fetched ${new Date(r.fetchedAt).toLocaleString()}${stale(r) ? ' · <span class="chip warn">stale</span>' : ''}. Saved versions keep the rates they were saved with.</p></section>`;
+  const line = r.fetchedAt ? `Gold ${fmt(metalRate(r, 'gold') * 100)}/g · USD ₹${fxRate(r, 'USD').toFixed(2)} · ${new Date(r.fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}${stale(r) ? ' · stale' : ''}` : 'Rates are manual. Tap to fetch live gold and currency rates.';
+  return `<a href="#" class="tick" data-act="nav" data-k="rates"><span class="sp">${line}</span><b>${r.fetchedAt ? 'Rates' : 'Fetch'} ›</b></a>`;
 }
 function topHeader(cur) {
   const sv = saved();
-  return `<header class="hdr"><span class="logo sm">${LOGO}</span><label class="vsel"><span>Version${cur ? ' · as of ' + esc(cur.asOf) : ''} ▾</span>${cur ? `<b class="vn">${esc(cur.name)}</b>` : ''}${sv.length ? `<select data-pin aria-label="Choose version">${sv.slice().reverse().map(v => `<option value="${v.id}" ${cur && v.id === cur.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>` : '<b>No versions yet</b>'}</label><span class="av" aria-label="Account">${esc(initial())}</span></header>`;
+  return `<header class="hdr"><span class="logo sm">${LOGO}</span><label class="vsel"><span>Version${cur ? ' · as of ' + dt(cur.asOf) : ''} ▾</span>${cur ? `<b class="vn">${esc(cur.name)}</b>` : ''}${sv.length ? `<select data-pin aria-label="Choose version">${sv.slice().reverse().map(v => `<option value="${v.id}" ${cur && v.id === cur.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>` : '<b>No versions yet</b>'}</label><span class="av" aria-label="Account">${esc(initial())}</span></header>`;
 }
 function backupNote() {
   if (Cloud.active) return '';
@@ -157,7 +157,7 @@ function home() {
   const cats = byCategory(cur.items, cur.rates, opts());
   const rows = (kind) => Object.entries(cats).filter(([k]) => k.startsWith(kind)).map(([k, v]) => ({ name: k.split('|')[1], v })).sort((a, b) => b.v - a.v);
   const liq = {}; cur.items.filter(i => i.kind === 'asset' && (i.cat !== 'Personal property' || S.settings.showPersonal)).forEach(i => liq[i.liq] = (liq[i.liq] || 0) + itemValue(i, cur.rates));
-  const ratio = t.assets ? Math.round(t.liabilities / t.assets * 100) : 0, liqNet = (liq.Liquid || 0) - t.liabilities;
+  const ratio = t.assets ? Math.round(t.liabilities / t.assets * 100) : 0;
   let movers = '';
   if (prev) {
     const a = byCategory(cur.items, cur.rates, opts()), b = byCategory(prev.items, prev.rates, opts());
@@ -167,19 +167,19 @@ function home() {
   const ar = rows('asset'), atot = ar.reduce((x, r) => x + r.v, 0) || 1, nA = cur.items.filter(i => i.kind === 'asset').length, nL = cur.items.length - nA;
   return shell(`${topHeader(cur)}${backupNote()}
   <section class="hero"><span class="lbl">Net worth</span><div class="big num">${money(t.net, 1)}</div><span class="exact num">${money(t.net)}</span><div class="pillrow">${delta(cur, prev) || '<span class="mut" style="color:#CFE3D8">First version</span>'}</div></section>
-  <div class="two2"><div class="stat"><span>Assets</span><b class="num a">${money(t.assets, 1)}</b><small>${nA} item${nA === 1 ? '' : 's'}</small></div><div class="stat"><span>Liabilities</span><b class="num l">${money(t.liabilities, 1)}</b><small>${nL} liabilit${nL === 1 ? 'y' : 'ies'}</small></div></div>
+  <div class="two2"><div class="stat"><span>Assets</span><b class="num a">${money(t.assets, 1)}</b><small>${plural(nA, 'item', 'items')}</small></div><div class="stat"><span>Liabilities</span><b class="num l">${money(t.liabilities, 1)}</b><small>${plural(nL, 'liability', 'liabilities')}</small></div></div>
   <div class="two2"><button class="btn ghost" data-act="editlatest" data-id="${cur.id}">Edit version</button><button class="btn" data-act="newver">+ New version</button></div>
   <div class="grid two"><section class="card"><h3>Net worth across versions</h3><br>${trend(sv)}</section>
   <section class="card"><h3>Assets by category</h3><div class="bars">${ar.map(r => `<div><div class="bl"><span>${esc(r.name)}</span><span class="num mut">${money(r.v, 1)} · ${Math.round(r.v / atot * 100)}%</span></div><div class="bt"><i style="width:${Math.max(2, r.v / atot * 100)}%"></i></div></div>`).join('') || '<p class="mut">No assets yet.</p>'}</div></section></div>
-  <div class="grid two"><section class="card"><h3>By liquidity</h3><br>${donut(LIQ.map(l => ({ name: l, v: liq[l] || 0 })))}<p class="mut" style="margin-bottom:0">Debt/asset ${ratio}% · Liquid net ${money(liqNet, 1)}</p></section>${movers}</div>${ratesStrip()}`);
+  <div class="grid two"><section class="card"><h3>By liquidity</h3><br>${donut(LIQ.map(l => ({ name: l, v: liq[l] || 0 })))}<p class="mut" style="margin-bottom:0">Debt/asset ${ratio}% · Liquid assets ${money(liq.Liquid || 0, 1)}</p></section>${movers}</div>${ratesStrip()}`);
 }
 function versions() {
   const all = [...S.versions].sort((a, b) => b.asOf.localeCompare(a.asOf));
   const sv = saved(), lat = latest();
   const card = v => { const t = tot(v), p = sv[sv.indexOf(v) - 1], dr = v.status === 'draft';
     return `<div class="vc ${dr ? 'draft' : ''}" data-act="openver" data-id="${v.id}"><div class="row"><b class="sp">${esc(v.name)}</b>${dr ? '<span class="chip warn">Draft</span>' : lat && lat.id === v.id ? '<span class="chip">Latest</span>' : ''}${S.pinned === v.id ? '<span class="chip">Pinned</span>' : ''}<button class="ib" data-act="vact" data-id="${v.id}" data-k="rename" aria-label="Rename" title="Rename">✎</button><button class="ib" data-act="vmenu" data-id="${v.id}" aria-label="More">⋯</button></div>
-    <div class="mut">As of ${esc(v.asOf)} · ${v.items.length} items${dr ? ' · not in trends' : ''}</div><div class="row" style="align-items:baseline"><b class="num sp" style="font-size:20px">${money(t.net, 1)}</b>${!dr && p ? `<span class="num ${tot(v).net >= tot(p).net ? 'up' : 'dn'}" style="font-size:13px;font-weight:600">${delta(v, p).replace(/<[^>]+>/g, '')}</span>` : ''}</div></div>`; };
-  return shell(`<div class="topbar"><h1>Versions</h1><span class="sp"></span><button class="btn ghost" data-act="ximport">Import Excel</button><button class="btn" data-act="newver">+ New</button></div>
+    <div class="mut">As of ${dt(v.asOf)} · ${v.items.length} items${dr ? ' · not in trends' : ''}</div><div class="row" style="align-items:baseline"><b class="num sp" style="font-size:20px">${money(t.net, 1)}</b>${!dr && p ? `<span class="num ${tot(v).net >= tot(p).net ? 'up' : 'dn'}" style="font-size:13px;font-weight:600">${delta(v, p).replace(/<[^>]+>/g, '')}</span>` : ''}</div></div>`; };
+  return shell(`<div class="topbar"><h1>Versions</h1><span class="sp"></span><button class="btn" data-act="newver">+ New</button></div>
   <p class="mut" style="margin-top:0">Sorted by as-of date. Tap one to open it. Use ✎ to rename.</p>
   ${all.length ? '' : '<div class="card mut">No versions yet.</div>'}
   <div class="vlist">${all.map(card).join('')}</div>
@@ -192,7 +192,7 @@ function editor() {
   const groups = {}; items.forEach(i => (groups[i.kind + '|' + i.cat] ||= []).push(i));
   const grp = ([k, its]) => `<section class="gc"><div class="gh"><span class="sp"><b>${esc(k.split('|')[1])}</b><small>${its.length} item${its.length > 1 ? 's' : ''}</small></span><b class="num ${k.startsWith('liab') ? 'l' : ''}">${money(its.reduce((a, i) => a + itemValue(i, W.rates), 0), 1)}</b></div>${its.map(i => `<div class="gi" data-act="edititem" data-id="${i.id}"><span class="sp"><b>${esc(i.name || i.sub)}</b><small>${esc(i.owner)} · ${esc(i.sub)}${i.cur && i.cur !== 'INR' ? ' · ' + esc(i.cur) : ''}</small></span><span class="num ${i.kind === 'asset' ? '' : 'l'}">${i.kind === 'liability' ? '-' : ''}${money(itemValue(i, W.rates))}</span></div>`).join('')}</section>`;
   const A = Object.entries(groups).filter(([k]) => k.startsWith('asset')), L = Object.entries(groups).filter(([k]) => k.startsWith('liab'));
-  return shell(`<div class="edhead"><div class="row"><button class="ib big" data-act="closeedit" aria-label="Back">←</button><div class="sp"><label class="mut" style="margin:0;font-size:11px">Editing · as of <input type="date" data-w="asOf" value="${esc(W.asOf)}" aria-label="As-of date" class="inl"></label><input data-w="name" value="${esc(W.name)}" placeholder="Name this version" aria-label="Version name" class="vname"></div></div>
+  return shell(`<div class="edhead"><div class="row"><button class="ib big" data-act="closeedit" aria-label="Back">←</button><div class="sp"><div class="mut" style="font-size:11px">Editing · as of ${dt(W.asOf)}</div><b class="vname">${esc(W.name || 'New version')}</b></div></div>
   <div class="sum3"><span>Assets<b class="num">${money(t.assets, 1)}</b></span><span>Liabilities<b class="num">${money(t.liabilities, 1)}</b></span><span>Net worth<b class="num gold">${money(t.net, 1)}</b></span></div>
   <div class="chips">${['All', ...OWNERS].map(o => `<button class="oc ${of === o ? 'on' : ''}" data-act="ownerf" data-k="${o}">${o === 'All' ? 'All owners' : o}</button>`).join('')}</div></div>
   ${W.items.length ? '' : '<div class="card mut">No items yet. Tap + Add item.</div>'}
@@ -205,25 +205,44 @@ function rates() {
   <div class="card"><p class="mut">Source: ${esc(r.source)}${r.fetchedAt ? ' · fetched ' + new Date(r.fetchedAt).toLocaleString() : ''} ${stale(r) ? '<span class="chip warn">stale</span>' : ''}</p>
   <p class="mut">Live rates are off until you tap “Fetch live rates”; nothing is fetched automatically. Only metals and currency use them. Saving a version freezes the rates it used. Edit a value below to override it manually.</p></div>
   <div class="card"><h3>Precious metals (INR per gram)</h3>${row('Gold 24K', 'm:gold', metalRate(r, 'gold'), '₹/g')}${row('Silver 999', 'm:silver', metalRate(r, 'silver'), '₹/g')}${row('Platinum', 'm:platinum', metalRate(r, 'platinum'), '₹/g')}
-  <label>Indian market premium over spot (duty and GST), % — gold</label><input inputmode="decimal" data-prem="gold" value="${r.premium.gold}"><label>Silver %</label><input inputmode="decimal" data-prem="silver" value="${r.premium.silver}">
-  <p class="mut">22K, 18K and 14K gold are derived from 24K by purity.</p></div>
+  <p class="mut">22K, 18K and 14K gold are derived from 24K by purity.</p>
+  <details class="more" ${r.premium.gold || r.premium.silver ? 'open' : ''}><summary>Advanced: market premium</summary><label>Premium over spot (duty and GST), % — gold</label><input inputmode="decimal" data-prem="gold" value="${r.premium.gold}"><label>Silver %</label><input inputmode="decimal" data-prem="silver" value="${r.premium.silver}"></details></div>
   <div class="card"><h3>Currency (INR per 1 unit)</h3>${CURRENCIES.filter(c => c !== 'INR').map(c => row(c, 'fx:' + c, fxRate(r, c), '₹')).join('')}</div>`);
 }
+const srow = (k, t, sub, act = 'nav') => `<button class="srow" data-act="${act}" data-k="${k}"><span class="sp"><b>${t}</b><small>${sub}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
+const subTop = t => `<div class="topbar"><button class="ib big" data-act="nav" data-k="settings" aria-label="Back">←</button><h1>${t}</h1></div>`;
 function settings() {
-  const s = S.settings;
+  const s = S.settings, due = !Cloud.active && (!s.lastBackup || Date.now() - new Date(s.lastBackup) > 30 * 864e5);
   return shell(`<h1 class="topbar">Settings</h1>
-  <div class="card"><label>Number format</label><select data-set="fmt"><option value="in" ${s.fmt === 'in' ? 'selected' : ''}>Indian (lakh, crore)</option><option value="intl" ${s.fmt === 'intl' ? 'selected' : ''}>International (million)</option></select>
+  <div class="slist">${srow('set-display', 'Display', (s.fmt === 'in' ? 'Indian' : 'International') + ' numbers' + (s.blur ? ' · amounts hidden' : ''))}
+  ${srow('set-cats', 'Categories', 'Choose what shows when you add an item')}
+  ${srow('set-data', 'Excel import and export', 'Template, import, export a version')}
+  ${Cloud.active ? srow('set-sync', 'Google sync and security', esc(Cloud.status || 'Synced')) : srow('set-security', 'Security and backup', due ? 'Backup due' : 'Encrypted on this device') + srow('set-sync', 'Google sync', 'Sync across devices')}
+  ${srow('about', 'About Worthy', 'Version ' + APP_VERSION, 'about')}</div>`);
+}
+function setDisplay() {
+  const s = S.settings;
+  return shell(`${subTop('Display')}<div class="card"><label style="margin-top:0">Number format</label><select data-set="fmt"><option value="in" ${s.fmt === 'in' ? 'selected' : ''}>Indian (lakh, crore)</option><option value="intl" ${s.fmt === 'intl' ? 'selected' : ''}>International (million)</option></select>
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="blur" ${s.blur ? 'checked' : ''}> Hide amounts on screen (privacy blur)</label>
-  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="showPersonal" ${s.showPersonal ? 'checked' : ''}> Count personal property (furniture, electronics) in net worth</label></div>
-  <div class="card"><h3>Categories</h3><p class="mut">Untick categories you never use to hide them from the Add dropdown.</p>${ALL.filter(c => c.kind).map(c => `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" style="width:auto;min-height:0" data-cat="${esc(c.cat)}" ${s.hiddenCats.includes(c.cat) ? '' : 'checked'}> ${esc(c.cat)} <span class="mut">${c.kind}</span></label>`).join('')}</div>
-  <div class="card row"><span class="logo sm">${LOGO}</span><span class="sp"><h3>About Worthy</h3><span class="mut">What it is and what it does</span></span><button class="btn ghost" data-act="about">About</button></div>
-  <div class="card"><h3>Excel import and export</h3><p class="mut">Fill one simple sheet to load your data quickly, or export any version in the same format. Works offline.</p>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="showPersonal" ${s.showPersonal ? 'checked' : ''}> Count personal property (furniture, electronics) in net worth</label></div>`);
+}
+function setCats() {
+  const s = S.settings;
+  return shell(`${subTop('Categories')}<div class="card"><p class="mut" style="margin-top:0">Untick categories you never use to hide them when adding an item.</p>${ALL.filter(c => c.kind).map(c => `<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" style="width:auto;min-height:0" data-cat="${esc(c.cat)}" ${s.hiddenCats.includes(c.cat) ? '' : 'checked'}> ${esc(c.cat)} <span class="mut">${c.kind}</span></label>`).join('')}</div>`);
+}
+function setData() {
+  return shell(`${subTop('Excel import and export')}<div class="card"><p class="mut" style="margin-top:0">Fill one simple sheet to load your data quickly, or export any version in the same format. Works offline.</p>
   <div class="row" style="flex-wrap:wrap"><button class="btn sec" data-act="xltemplate">Download template</button><button class="btn" data-act="ximport">Import from Excel</button></div>
-  ${S.versions.length ? `<label>Export a version</label><div class="row"><select data-xv class="sp">${S.versions.map(v => `<option value="${v.id}">${esc(v.name)} (${esc(v.asOf)})</option>`).join('')}</select><button class="btn ghost" data-act="xexport">Export</button></div>` : ''}</div>
-  ${Cloud.active ? cloudCard() : `<div class="card"><h3>Security and backup</h3><p class="mut">Data is encrypted on this device (AES-256-GCM). Last backup: ${s.lastBackup ? new Date(s.lastBackup).toLocaleDateString() : 'never'}${!s.lastBackup || Date.now() - new Date(s.lastBackup) > 30 * 864e5 ? ' <span class="chip warn">backup due</span>' : ''}</p>
+  ${S.versions.length ? `<label>Export a version</label><div class="row"><select data-xv class="sp">${S.versions.map(v => `<option value="${v.id}">${esc(v.name)} (${dt(v.asOf)})</option>`).join('')}</select><button class="btn ghost" data-act="xexport">Export</button></div>` : ''}</div>`);
+}
+function setSecurity() {
+  const s = S.settings;
+  return shell(`${subTop('Security and backup')}<div class="card"><p class="mut" style="margin-top:0">Data is encrypted on this device (AES-256-GCM). Last backup: ${s.lastBackup ? new Date(s.lastBackup).toLocaleDateString() : 'never'}${!s.lastBackup || Date.now() - new Date(s.lastBackup) > 30 * 864e5 ? ' <span class="chip warn">backup due</span>' : ''}</p>
   <div class="row" style="flex-wrap:wrap"><button class="btn" data-act="backup">Download encrypted backup</button><button class="btn sec" data-act="exportjson">Export JSON (unencrypted)</button><button class="btn sec" data-act="chpw">Change password</button><button class="btn sec" data-act="lockapp">Lock now</button></div></div>
-  <div class="card"><h3>Google account sync</h3><p class="mut">Sign in with Google to sync encrypted data across devices. Your current on-device data stays separate; use a backup export if you want to copy it over.</p><button class="btn ghost" data-act="google">Continue with Google</button></div>
-  <div class="card"><h3 style="color:var(--br)">Delete everything</h3><p class="mut">Erases all data on this device. This cannot be undone.</p><button class="btn warn" data-act="wipe">Delete all data</button></div>`}`);
+  <div class="card"><h3 style="color:var(--br)">Delete everything</h3><p class="mut">Erases all data on this device. This cannot be undone.</p><button class="btn warn" data-act="wipe">Delete all data</button></div>`);
+}
+function setSync() {
+  return shell(`${subTop(Cloud.active ? 'Google sync' : 'Google sync')}${Cloud.active ? cloudCard() : `<div class="card"><p class="mut" style="margin-top:0">Sign in with Google to sync encrypted data across devices. Your current on-device data stays separate; use a backup export if you want to copy it over.</p><button class="btn" data-act="google">Continue with Google</button></div>`}`);
 }
 function cloudCard() {
   return `<div class="card"><h3>Google account sync</h3><p class="mut">Signed in as ${esc(Cloud.user?.email)}. Encrypted on this device before upload (AES-256-GCM). The server stores only ciphertext.</p>
@@ -236,42 +255,56 @@ function compare(aId, bId) {
   const sv = saved(); aId ||= sv[sv.length - 2]?.id; bId ||= sv[sv.length - 1]?.id;
   const A = S.versions.find(v => v.id === aId), B = S.versions.find(v => v.id === bId);
   const ca = byCategory(A.items, A.rates, opts()), cb = byCategory(B.items, B.rates, opts());
-  const keys = [...new Set([...Object.keys(ca), ...Object.keys(cb)])].sort();
-  const sel = (id, n) => `<select data-cmp="${n}">${sv.map(v => `<option value="${v.id}" ${v.id === id ? 'selected' : ''}>${esc(v.name)} (${v.asOf})</option>`).join('')}</select>`;
-  const ta = tot(A), tb = tot(B);
-  return shell(`<div class="topbar"><button class="btn ghost" data-act="nav" data-k="versions">←</button><h1>Compare</h1></div><div class="grid two">${sel(aId, 'a')}${sel(bId, 'b')}</div><div class="card" style="margin-top:12px"><table><tr><th>Category</th><th>${esc(A.name)}</th><th>${esc(B.name)}</th><th>Change</th></tr>
-  ${keys.map(k => { const x = ca[k] || 0, y = cb[k] || 0, sgn = k.startsWith('liab') ? -1 : 1, d = (y - x) * sgn; return `<tr><td>${esc(k.split('|')[1])}${sgn < 0 ? ' <span class="chip warn">liab</span>' : ''}</td><td>${money(x, 1)}</td><td>${money(y, 1)}</td><td class="${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '+' : '-'}${money(Math.abs(d), 1)}</td></tr>`; }).join('')}
-  <tr><td><b>Net worth</b></td><td><b>${money(ta.net, 1)}</b></td><td><b>${money(tb.net, 1)}</b></td><td class="${tb.net >= ta.net ? 'up' : 'dn'}"><b>${money(tb.net - ta.net, 1)}</b></td></tr></table></div>`);
+  const keys = [...new Set([...Object.keys(ca), ...Object.keys(cb)])];
+  const sel = (id, n) => `<select data-cmp="${n}" aria-label="Version ${n === 'a' ? 'before' : 'after'}">${sv.map(v => `<option value="${v.id}" ${v.id === id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>`;
+  const ta = tot(A), tb = tot(B), dn = tb.net - ta.net;
+  const all = keys.map(k => { const x = ca[k] || 0, y = cb[k] || 0, sgn = k.startsWith('liab') ? -1 : 1; return { k, x, y, sgn, d: (y - x) * sgn }; });
+  const moved = all.filter(r => r.d !== 0).sort((p, q) => Math.abs(q.d) - Math.abs(p.d)), same = all.filter(r => r.d === 0);
+  const maxD = Math.max(1, ...moved.map(r => Math.abs(r.d))), showAll = W?.showAll;
+  const row = r => `<div class="cmprow"><div class="row"><span class="sp"><b>${esc(r.k.split('|')[1])}</b>${r.sgn < 0 ? ' <span class="chip warn">liability</span>' : ''}<small class="mut" style="display:block">${money(r.x, 1)} → ${money(r.y, 1)}</small></span><b class="num ${r.d >= 0 ? 'up' : 'dn'}">${r.d >= 0 ? '+' : '−'}${money(Math.abs(r.d), 1)}</b></div><div class="bt"><i style="width:${Math.max(3, Math.abs(r.d) / maxD * 100)}%;background:${r.d >= 0 ? 'var(--g)' : 'var(--br)'}"></i></div></div>`;
+  return shell(`<div class="topbar"><button class="ib big" data-act="nav" data-k="versions" aria-label="Back">←</button><h1>Compare</h1></div>
+  <div class="cmpsel">${sel(aId, 'a')}<button class="ib big" data-act="cmpswap" aria-label="Swap versions">⇄</button>${sel(bId, 'b')}</div>
+  <section class="hero"><span class="lbl">Net worth change</span><div class="big num" style="font-size:30px">${dn >= 0 ? '+' : '−'}${money(Math.abs(dn), 1)}</div><span class="exact num">${money(ta.net, 1)} → ${money(tb.net, 1)}</span></section>
+  <div class="card cmplist">${moved.length ? moved.map(row).join('') : '<p class="mut" style="margin:0">Nothing changed between these two versions.</p>'}${showAll ? same.map(row).join('') : ''}${same.length ? `<button class="lnkbtn" data-act="cmpall">${showAll ? 'Hide' : 'Show'} ${plural(same.length, 'unchanged category', 'unchanged categories').replace('categorys', 'categories')}</button>` : ''}</div>`);
 }
 
 /* ---------------- Item form ---------------- */
 let F = null; // item form state
+function itemPick() {
+  const liab = F.kind === 'liability', cats = ALL.filter(c => c.kind === F.kind && !S.settings.hiddenCats.includes(c.cat));
+  const q = (F.q || '').trim().toLowerCase();
+  if (q) {
+    const hits = cats.flatMap(c => c.subs.filter(sub => (sub + ' ' + c.cat).toLowerCase().includes(q)).map(sub => ({ cat: c.cat, sub })));
+    return hits.length ? `<div class="pickrows">${hits.slice(0, 30).map(h => `<button class="pickrow" data-act="pickboth" data-cat="${esc(h.cat)}" data-sub="${esc(h.sub)}"><b>${esc(h.sub)}</b><small>${esc(h.cat)}</small></button>`).join('')}</div>` : `<p class="mut">Nothing matches “${esc(F.q)}”. Try a category below.</p><div class="tiles">${cats.map(tile).join('')}</div>`;
+  }
+  return `<div class="tiles">${cats.map(tile).join('')}</div>`;
+  function tile(c) { return `<button class="tile" data-act="pickcat" data-cat="${esc(c.cat)}"><span class="ti" aria-hidden="true">${esc(c.cat[0])}</span><b>${esc(c.cat)}</b><small>${c.subs.length} types</small></button>`; }
+}
 function itemSheet() {
-  const cats = ALL.filter(c => !S.settings.hiddenCats.includes(c.cat) && (c.cat !== 'Personal property' || true));
-  const sp = F.cat && F.sub ? spec(F.kind, F.cat, F.sub) : null;
-  const catDef = ALL.find(c => c.kind === F.kind && c.cat === F.cat);
-  const method = sp?.method, foreign = F.cur && F.cur !== 'INR';
   const liab = F.kind === 'liability';
+  const head = (title, back) => `<div class="grab"></div><div class="row">${back ? '<button class="ib big" data-act="itemback" aria-label="Back">←</button>' : ''}<h2 class="sp">${title}</h2><button class="btn ghost" data-act="closesheet" aria-label="Close">✕</button></div>`;
+  const kindTabs = F.id ? '' : `<div class="tabs"><button class="btn ${F.kind === 'asset' ? '' : 'sec'}" data-act="kind" data-k="asset">Asset</button><button class="btn ${liab ? '' : 'sec'}" data-act="kind" data-k="liability">Liability</button></div>`;
+  if (!F.cat) return head(F.id ? 'Edit item' : liab ? 'Add liability' : 'Add asset') + kindTabs + `<input type="search" data-q placeholder="Search: PPF, FD, gold, home loan…" value="${esc(F.q || '')}" aria-label="Search types"><div id="qres" style="margin-top:12px">${itemPick()}</div>`;
+  const catDef = ALL.find(c => c.kind === F.kind && c.cat === F.cat);
+  if (!F.sub) return head(esc(F.cat), true) + `<p class="mut" style="margin:4px 0 8px">What kind?</p><div class="pickrows">${catDef.subs.map(sub => `<button class="pickrow" data-act="picksub" data-sub="${esc(sub)}"><b>${esc(sub)}</b></button>`).join('')}</div>`;
+  const sp = spec(F.kind, F.cat, F.sub), method = sp.method, foreign = F.cur && F.cur !== 'INR', metal = sp.metal || 'gold';
+  const preview = itemValue(compileItem(), W.rates);
   const num = (k, lbl, mode = 'decimal') => `<label>${lbl}</label><input inputmode="${mode}" data-f="${k}" value="${esc(F[k] ?? '')}">`;
-  const metal = sp?.metal || 'gold';
-  const preview = sp ? itemValue(F.compiled || compileItem(), W.rates) : 0;
-  return `<div class="row"><h2 class="sp">${F.id ? 'Edit item' : 'Add item'}</h2><button class="btn ghost" data-act="closesheet">✕</button></div>
-  <div class="tabs"><button class="btn ${F.kind === 'asset' ? '' : 'sec'}" data-act="kind" data-k="asset">Asset</button><button class="btn ${liab ? '' : 'sec'}" data-act="kind" data-k="liability">Liability</button></div>
-  <label>Category</label><select data-f="cat"><option value="">Select category…</option>${cats.filter(c => c.kind === F.kind).map(c => `<option ${c.cat === F.cat ? 'selected' : ''}>${esc(c.cat)}</option>`).join('')}</select>
-  ${catDef ? `<label>Sub-type</label><select data-f="sub"><option value="">Select sub-type…</option>${catDef.subs.map(s => `<option ${s === F.sub ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>` : ''}
-  ${sp ? `<label>Name</label><input data-f="name" value="${esc(F.name || '')}" placeholder="e.g. HDFC savings">
-  <label>${liab ? 'Lender / owed to' : 'Institution'}</label><input data-f="inst" value="${esc(F.inst || '')}">
-  ${method === 'metal' ? `<label>Weight (grams)</label><input inputmode="decimal" data-f="grams" value="${esc(F.grams ?? '')}"><label>Purity</label><select data-f="purity">${PURITY[metal].map(p => `<option ${p[0] === (F.purity || PURITY[metal][0][0]) ? 'selected' : ''}>${p[0]}</option>`).join('')}</select><p class="mut">Valued at ${fmt(metalRate(W.rates, metal) * 100)}/g (pure) from this version's rates.</p>`
-    : method === 'units' ? `${num('units', 'Units / quantity')}${num('price', 'Price per unit (' + (F.cur || 'INR') + ')')}`
-    : num('amount', (liab ? 'Outstanding amount' : 'Current value') + ' (' + (F.cur || 'INR') + ')')}
-  ${method !== 'metal' ? `<label>Currency</label><select data-f="cur">${CURRENCIES.map(c => `<option ${c === (F.cur || 'INR') ? 'selected' : ''}>${c}</option>`).join('')}</select>` : ''}
-  ${foreign && method !== 'metal' ? `<p class="mut">1 ${F.cur} = ₹${fxRate(W.rates, F.cur).toFixed(2)}</p>` : ''}
-  <div class="row"><div class="sp"><label>Owner</label><select data-f="owner">${OWNERS.map(o => `<option ${o === (F.owner || 'Self') ? 'selected' : ''}>${o}</option>`).join('')}</select></div><div class="sp"><label>Ownership share %</label><input inputmode="decimal" data-f="share" value="${F.share ?? 100}"></div></div>
-  ${!liab ? `<label>Liquidity</label><select data-f="liq">${LIQ.map(l => `<option ${l === (F.liq || sp.liq) ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}
-  ${liab ? `${sp.fields.includes('rate') ? num('rate', 'Interest rate %') : ''}${sp.fields.includes('emi') ? num('emi', 'EMI (₹)') : ''}${sp.fields.includes('end') ? `<label>End date</label><input type="date" data-f="end" value="${esc(F.end || '')}">` : ''}${sp.fields.includes('due') ? `<label>Due date</label><input type="date" data-f="due" value="${esc(F.due || '')}">` : ''}${sp.fields.includes('linked') ? `<label>Linked asset</label><input data-f="linked" value="${esc(F.linked || '')}">` : ''}` : `<label>Maturity / end date (optional)</label><input type="date" data-f="maturity" value="${esc(F.maturity || '')}">`}
-  <label>Notes</label><input data-f="notes" value="${esc(F.notes || '')}">
-  <div class="sum" style="margin-top:14px"><span>Value in INR</span><b id="prev">${liab ? '-' : ''}${fmt(preview)}</b></div>` : ''}
-  <div class="row" style="margin-top:12px">${F.id ? '<button class="btn ghost" data-act="dupitem">Duplicate</button><button class="btn warn" data-act="delitem">Delete</button>' : ''}<span class="sp"></span><button class="btn" data-act="saveitem" ${sp ? '' : 'disabled'}>${F.id ? 'Done' : 'Add'}</button></div>`;
+  const main = method === 'metal' ? `<label>Weight (grams)</label><input class="amtin" inputmode="decimal" data-f="grams" value="${esc(F.grams ?? '')}" autofocus><label>Purity</label><select data-f="purity">${PURITY[metal].map(pu => `<option ${pu[0] === (F.purity || PURITY[metal][0][0]) ? 'selected' : ''}>${pu[0]}</option>`).join('')}</select><p class="mut">Valued at ${fmt(metalRate(W.rates, metal) * 100)}/g (pure) from this version's rates.</p>`
+    : method === 'units' ? `<label>Units / quantity</label><input class="amtin" inputmode="decimal" data-f="units" value="${esc(F.units ?? '')}">${num('price', 'Price per unit (' + (F.cur || 'INR') + ')')}`
+    : `<label>${liab ? 'Outstanding amount' : 'Current value'} (${esc(F.cur || 'INR')})</label><input class="amtin" inputmode="decimal" data-f="amount" value="${esc(F.amount ?? '')}" placeholder="0">`;
+  const more = `<details class="more" data-more ${F.more ? 'open' : ''}><summary>More details</summary>
+    <label>${liab ? 'Lender / owed to' : 'Institution'}</label><input data-f="inst" value="${esc(F.inst || '')}">
+    ${method !== 'metal' ? `<label>Currency</label><select data-f="cur">${CURRENCIES.map(c => `<option ${c === (F.cur || 'INR') ? 'selected' : ''}>${c}</option>`).join('')}</select>` : ''}
+    ${foreign && method !== 'metal' ? `<p class="mut">1 ${esc(F.cur)} = ₹${fxRate(W.rates, F.cur).toFixed(2)}</p>` : ''}
+    <div class="row"><div class="sp"><label>Owner</label><select data-f="owner">${OWNERS.map(o => `<option ${o === (F.owner || 'Self') ? 'selected' : ''}>${o}</option>`).join('')}</select></div><div class="sp"><label>Ownership share %</label><input inputmode="decimal" data-f="share" value="${F.share ?? 100}"></div></div>
+    ${!liab ? `<label>Liquidity</label><select data-f="liq">${LIQ.map(l => `<option ${l === (F.liq || sp.liq) ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}
+    ${liab ? `${sp.fields.includes('rate') ? num('rate', 'Interest rate %') : ''}${sp.fields.includes('emi') ? num('emi', 'EMI (₹)') : ''}${sp.fields.includes('end') ? `<label>End date</label><input type="date" data-f="end" value="${esc(F.end || '')}">` : ''}${sp.fields.includes('due') ? `<label>Due date</label><input type="date" data-f="due" value="${esc(F.due || '')}">` : ''}${sp.fields.includes('linked') ? `<label>Linked asset</label><input data-f="linked" value="${esc(F.linked || '')}">` : ''}` : `<label>Maturity / end date (optional)</label><input type="date" data-f="maturity" value="${esc(F.maturity || '')}">`}
+    <label>Notes</label><input data-f="notes" value="${esc(F.notes || '')}">
+    ${F.id ? '<div class="row" style="margin-top:14px"><button class="btn ghost" data-act="dupitem">Duplicate</button><button class="btn warn" data-act="delitem">Delete</button></div>' : ''}</details>`;
+  return head(F.id ? 'Edit item' : liab ? 'Add liability' : 'Add asset') + `<button class="chosen" data-act="itemback"><span class="sp"><small>${esc(F.cat)}</small><b>${esc(F.sub)}</b></span><span class="lnk2">Change</span></button>
+  <label>Name</label><input data-f="name" value="${esc(F.name || '')}" placeholder="e.g. ${liab ? 'Home loan' : 'HDFC savings'}">${main}${more}
+  <div class="stickyact"><div class="sp"><small class="mut">Value (INR)</small><b class="num" id="prev">${liab ? '-' : ''}${fmt(preview)}</b></div>${F.id ? '' : '<button class="btn ghost" data-act="saveitem" data-next="1">Add another</button>'}<button class="btn" data-act="saveitem">${F.id ? 'Done' : 'Add'}</button></div>`;
 }
 function compileItem() {
   const sp = spec(F.kind, F.cat, F.sub), pm = x => toMinor(x), pf = x => parseFloat(x) || 0;
@@ -297,15 +330,15 @@ function summary(oldV, items) {
 const suggestName = () => { const base = new Date().toLocaleString('en-GB', { month: 'short', year: 'numeric' }); let n = base, i = 2; while (S.versions.some(v => v.name.toLowerCase() === n.toLowerCase())) n = base + ' (' + i++ + ')'; return n; };
 let SD = { mode: 'new', name: '', asOf: '', upd: false };
 function saveSheet() {
-  const base = W.baseId && S.versions.find(v => v.id === W.baseId);
-  const nm = base ? base.name : '';
-  const modes = [['new', 'Save as a new version', base ? `Keeps “${esc(nm)}” as it was and adds a new one.` : 'Adds this as a saved version.'], ...(base && base.status === 'saved' ? [['over', `Overwrite “${esc(nm)}”`, 'Replaces this version’s contents. Review the changes below.']] : []), ['draft', 'Save as draft', 'Keep working later. Nothing saved changes.']];
-  let body = '';
-  if (SD.mode === 'new' || SD.mode === 'draft') body = `<label>Version name</label><input data-sd="name" value="${esc(SD.name)}" placeholder="e.g. Dec 2026 · After flat booking"><label>As-of date</label><input type="date" data-sd="asOf" value="${esc(SD.asOf)}">`;
-  else { const s = summary(base, W.items); body = `<div class="warnbox">This replaces the saved contents of “${esc(nm)}”. You can undo it later from Versions.</div><div class="card"><b>What changes</b><p class="mut">${s.added.length} added · ${s.removed.length} removed · ${s.changed.length} changed</p><p>Net worth ${money(s.before)} → <b>${money(s.after)}</b></p><p class="mut">The last 5 overwritten states are kept for undo.</p></div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-sd="upd" ${SD.upd ? 'checked' : ''}> Update rates to now (keeps the saved rates if unticked)</label>`; }
-  return `<div class="grab"></div><h2 style="font-size:20px">Save your changes</h2><p class="mut">You edited “${esc(W.name || 'Untitled version')}” (as of ${esc(W.asOf)}).</p>
-  <div class="radios" role="radiogroup">${modes.map(([k, l, d]) => `<button class="rad ${SD.mode === k ? 'on' : ''}" role="radio" aria-checked="${SD.mode === k}" data-act="sdmode" data-k="${k}"><i></i><span><b>${l}</b><small>${d}</small></span></button>`).join('')}</div>${body}<div class="err" id="err"></div>
-  <div class="two2" style="margin-top:14px"><button class="btn ghost" data-act="closesheet">Keep editing</button><button class="btn ${SD.mode === 'over' ? 'warn' : ''}" data-act="dosave">${SD.mode === 'over' ? 'Overwrite version' : SD.mode === 'draft' ? 'Save draft' : 'Save new version'}</button></div>`;
+  const base = W.baseId && S.versions.find(v => v.id === W.baseId), nm = base ? base.name : '';
+  const over = SD.mode === 'over', draft = SD.mode === 'draft';
+  let body;
+  if (!over) body = `<label>Version name</label><input data-sd="name" value="${esc(SD.name)}" placeholder="e.g. Dec 2026 · After flat booking"><label>As-of date</label><input type="date" data-sd="asOf" value="${esc(SD.asOf)}">`;
+  else { const s = summary(base, W.items); body = `<div class="warnbox">This replaces the saved contents of “${esc(nm)}”. You can undo it later from Versions.</div><div class="card" style="margin-top:12px"><b>What changes</b><p class="mut">${s.added.length} added · ${s.removed.length} removed · ${s.changed.length} changed</p><p style="margin:0">Net worth ${money(s.before)} → <b>${money(s.after)}</b></p><p class="mut">The last 5 overwritten states are kept for undo.</p></div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-sd="upd" ${SD.upd ? 'checked' : ''}> Update rates to now (keeps the saved rates if unticked)</label>`; }
+  const alts = [['new', 'Save as a new version instead'], ...(base && base.status === 'saved' ? [['over', `Replace “${esc(nm)}” instead`]] : []), ['draft', 'Keep as a draft instead']].filter(([k]) => k !== SD.mode);
+  return `<div class="grab"></div><h2 style="font-size:20px">${over ? 'Replace a version' : draft ? 'Save draft' : 'Save version'}</h2><p class="mut" style="margin:4px 0 0">${W.items.length} items · net worth ${money(totals(W.items, W.rates, opts()).net, 1)}</p>${body}<div class="err" id="err"></div>
+  <button class="btn ${over ? 'warn' : ''} block" style="margin-top:14px" data-act="dosave">${over ? 'Overwrite “' + esc(nm) + '”' : draft ? 'Save draft' : 'Save version'}</button>
+  <div class="altrow">${alts.map(([k, l]) => `<button class="lnkbtn" data-act="sdmode" data-k="${k}">${l}</button>`).join('')}<button class="lnkbtn" data-act="closesheet">Keep editing</button></div>`;
 }
 async function doSave() {
   const base = W.baseId && S.versions.find(v => v.id === W.baseId), now = new Date().toISOString();
@@ -325,6 +358,7 @@ async function doSave() {
   }
   await persist(); sheet(''); W = null; go(SD.mode === 'draft' ? 'versions' : 'home');
 }
+const dirty = () => { const b = W.baseId && S.versions.find(v => v.id === W.baseId); return b ? JSON.stringify(b.items) !== JSON.stringify(W.items) : W.items.length > 0; };
 function startEdit(v, copyFrom) {
   const src = v || copyFrom;
   W = { baseId: v?.id || null, name: v ? v.name : '', asOf: v ? v.asOf : today(), items: src ? JSON.parse(JSON.stringify(src.items)).map(i => v ? i : { ...i, id: uid() }) : [], rates: src && v ? JSON.parse(JSON.stringify(src.rates)) : JSON.parse(JSON.stringify(S.rates)) };
@@ -335,7 +369,7 @@ function startEdit(v, copyFrom) {
 function render() {
   const app = $('#app');
   if (!S && !['setpw', 'reckey', 'cloudsetup', 'cloudlock', 'welcome', 'lock'].includes(route)) route = 'welcome';
-  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, versions, edit: editor, rates, settings, compare: () => compare(W?.a, W?.b) }[route] || home)();
+  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, versions, edit: editor, rates, settings, 'set-display': setDisplay, 'set-cats': setCats, 'set-data': setData, 'set-security': setSecurity, 'set-sync': setSync, compare: () => compare(W?.a, W?.b) }[route] || home)();
   if (route === 'compare') { /* uses W as scratch */ }
 }
 const pwScore = p => Math.min(4, (p.length >= 8) + (p.length >= 12) + (/[A-Z]/.test(p) && /[a-z]/.test(p)) + (/\d/.test(p) && /[^A-Za-z0-9]/.test(p)));
@@ -350,11 +384,11 @@ function importSheet() {
   const t = totals(IMP.items, S.rates, opts()), sv = S.versions;
   const mode = IMP.mode, tgt = sv.find(v => v.id === IMP.target) || sv[0];
   const modes = [['new', 'Create a new version', 'Adds the imported rows as a new saved version.'], ...(sv.length ? [['add', 'Add to an existing version', 'Appends the rows to the version you pick.'], ['replace', 'Replace an existing version’s items', 'Swaps its items for the imported ones. The last 5 states are kept for undo.']] : [])];
-  return head + `<div class="two2"><div class="stat"><span>Rows ready</span><b>${IMP.items.length}</b><small>${IMP.items.filter(i => i.kind === 'asset').length} assets · ${IMP.items.filter(i => i.kind === 'liability').length} liabilities</small></div><div class="stat"><span>Net worth</span><b class="num">${money(t.net, 1)}</b><small>at current rates</small></div></div>
+  return head + `<div class="two2"><div class="stat"><span>Rows ready</span><b>${IMP.items.length}</b><small>${IMP.items.filter(i => i.kind === 'asset').length} assets · ${plural(IMP.items.filter(i => i.kind === 'liability').length, 'liability', 'liabilities')}</small></div><div class="stat"><span>Net worth</span><b class="num">${money(t.net, 1)}</b><small>at current rates</small></div></div>
   <div class="gc" style="margin-top:12px;max-height:200px;overflow:auto">${IMP.items.slice(0, 40).map(i => `<div class="gi"><span class="sp"><b>${esc(i.name)}</b><small>${esc(i.cat)} · ${esc(i.sub)}</small></span><span class="num ${i.kind === 'liability' ? 'l' : ''}">${i.kind === 'liability' ? '-' : ''}${money(itemValue(i, S.rates))}</span></div>`).join('')}${IMP.items.length > 40 ? `<div class="gi mut">…and ${IMP.items.length - 40} more</div>` : ''}</div>
   <div class="radios">${modes.map(([k, l, d]) => `<button class="rad ${mode === k ? 'on' : ''}" role="radio" aria-checked="${mode === k}" data-act="impmode" data-k="${k}"><i></i><span><b>${l}</b><small>${d}</small></span></button>`).join('')}</div>
   ${mode === 'new' ? `<label>Version name</label><input data-imp="name" value="${esc(IMP.name)}"><label>As-of date</label><input type="date" data-imp="asOf" value="${esc(IMP.asOf)}">` : `<label>Version</label><select data-imp="target">${sv.map(v => `<option value="${v.id}" ${v.id === (tgt && tgt.id) ? 'selected' : ''}>${esc(v.name)} (${esc(v.asOf)})</option>`).join('')}</select>`}
-  <div class="err" id="err"></div><button class="btn ${mode === 'replace' ? 'warn' : ''} block" style="margin-top:14px" data-act="impgo">${mode === 'new' ? 'Import as new version' : mode === 'add' ? 'Add rows' : 'Replace items'}</button>`;
+  <div class="err" id="err"></div><div class="stickyact"><button class="btn ${mode === 'replace' ? 'warn' : ''} block" data-act="impgo">${mode === 'new' ? 'Import as new version' : mode === 'add' ? 'Add rows' : 'Replace items'}</button></div>`;
 }
 async function doImport() {
   const now = new Date().toISOString();
@@ -412,7 +446,7 @@ document.addEventListener('click', async e => {
       case 'nav': { const k = el.dataset.k; if (k === 'add') { if (route !== 'edit') { const l = latest(); return startEdit(null, l), openItem(); } return openItem(); } go(k); break; }
       case 'newver': {
         const l = latest(); if (!l) return startEdit(null, null);
-        sheet(`<div class="row"><h2 class="sp">New version</h2><button class="btn ghost" data-act="closesheet">✕</button></div><button class="btn block" data-act="copynew">Copy “${esc(l.name)}” and edit changes</button><br><button class="btn sec block" data-act="blanknew">Start blank</button>`); break;
+        sheet(`<div class="row"><h2 class="sp">New version</h2><button class="btn ghost" data-act="closesheet">✕</button></div><button class="btn block" data-act="copynew">Copy “${esc(l.name)}” and edit changes</button><br><button class="btn sec block" data-act="blanknew">Start blank</button><br><br><button class="btn ghost block" data-act="ximport">Import from Excel</button>`); break;
       }
       case 'copynew': sheet(''); startEdit(null, latest()); break;
       case 'blanknew': sheet(''); startEdit(null, null); break;
@@ -433,10 +467,16 @@ document.addEventListener('click', async e => {
         await persist(); sheet(''); render(); break; }
       case 'dorename': { const v = S.versions.find(x => x.id === id), n = $('[data-rn=name]').value.trim(); if (!n || S.versions.some(x => x.id !== id && x.name.toLowerCase() === n.toLowerCase())) return toast('Name is empty or already used'); v.name = n; v.asOf = $('[data-rn=asOf]').value || v.asOf; await persist(); sheet(''); render(); break; }
       case 'comparepick': W = null; go('compare'); break;
+      case 'cmpswap': { const a = $('[data-cmp=a]').value, b = $('[data-cmp=b]').value; W = { ...(W || {}), a: b, b: a }; render(); break; }
+      case 'cmpall': W = { ...(W || {}), a: $('[data-cmp=a]').value, b: $('[data-cmp=b]').value, showAll: !W?.showAll }; render(); break;
       case 'additem': openItem(); break;
       case 'edititem': openItem(W.items.find(i => i.id === id)); break;
       case 'kind': F = { kind: el.dataset.k, owner: 'Self', share: 100, cur: 'INR' }; refreshItemSheet(); break;
-      case 'saveitem': { const it = compileItem(); const i = W.items.findIndex(x => x.id === it.id); if (i >= 0) W.items[i] = it; else W.items.push(it); sheet(''); render(); break; }
+      case 'pickcat': F.cat = el.dataset.cat; F.sub = ''; refreshItemSheet(); break;
+      case 'picksub': F.sub = el.dataset.sub; F.liq = spec(F.kind, F.cat, F.sub)?.liq; refreshItemSheet(); break;
+      case 'pickboth': F.cat = el.dataset.cat; F.sub = el.dataset.sub; F.liq = spec(F.kind, F.cat, F.sub)?.liq; refreshItemSheet(); break;
+      case 'itemback': if (F.sub) F.sub = ''; else { F.cat = ''; F.q = ''; } refreshItemSheet(); break;
+      case 'saveitem': { const it = compileItem(), k = F.kind; const i = W.items.findIndex(x => x.id === it.id); if (i >= 0) W.items[i] = it; else W.items.push(it); sheet(''); render(); if (el.dataset.next) { F = { kind: k, owner: 'Self', share: 100, cur: 'INR' }; sheet(itemSheet()); toast('Added. Add another.'); } break; }
       case 'dupitem': { const it = compileItem(); it.id = uid(); it.name += ' copy'; W.items.push(it); sheet(''); render(); break; }
       case 'delitem': W.items = W.items.filter(i => i.id !== F.id); sheet(''); render(); break;
       case 'closesheet': sheet(''); break;
@@ -448,9 +488,11 @@ document.addEventListener('click', async e => {
       case 'impgo': await doImport(); break;
       case 'editlatest': startEdit(S.versions.find(v => v.id === id)); break;
       case 'ownerf': W.ownerFilter = el.dataset.k; render(); break;
-      case 'closeedit': if (!W.items.length || confirm('Leave without saving? Unsaved changes will be lost.')) { W = null; go('versions'); } break;
-      case 'savedlg': { const b = W.baseId && S.versions.find(v => v.id === W.baseId); SD = { mode: b && b.status === 'saved' ? 'over' : 'new', name: (W.name || '').trim() && (!b || W.name.trim() !== b.name) ? W.name.trim() : (b?.status === 'draft' ? b.name : suggestName()), asOf: W.asOf, upd: false }; sheet(saveSheet()); break; }
-      case 'sdmode': SD.mode = el.dataset.k; if (SD.mode !== 'over' && !SD.name) SD.name = ''; sheet(saveSheet()); break;
+      case 'closeedit': if (!dirty()) { W = null; go('versions'); } else sheet(`<div class="grab"></div><h2>Leave without saving?</h2><p class="mut">You have changes that are not saved in a version yet.</p><button class="btn block" data-act="leavedraft">Save as draft and leave</button><br><br><button class="btn ghost block" data-act="closesheet">Keep editing</button><br><br><button class="btn warn block" data-act="discard">Discard changes</button>`); break;
+      case 'discard': sheet(''); W = null; go('versions'); break;
+      case 'leavedraft': { const b = W.baseId && S.versions.find(v => v.id === W.baseId); SD = { mode: 'draft', name: b?.status === 'draft' ? b.name : suggestName() + ' draft', asOf: W.asOf, upd: false }; await doSave(); break; }
+      case 'savedlg': { const b = W.baseId && S.versions.find(v => v.id === W.baseId); SD = { mode: 'new', name: b?.status === 'draft' ? b.name : suggestName(), asOf: W.asOf, upd: false }; sheet(saveSheet()); break; }
+      case 'sdmode': SD.mode = el.dataset.k; if (SD.mode !== 'over' && !SD.name) SD.name = suggestName(); sheet(saveSheet()); break;
       case 'dosave': await doSave(); break;
       case 'refresh': el.disabled = true; el.textContent = 'Fetching…'; await fetchRates(true); render(); break;
       case 'backup': download('worthy-backup-' + today() + '.json', await Vault.exportBackup()); S.settings.lastBackup = new Date().toISOString(); await persist(); render(); break;
@@ -462,10 +504,16 @@ document.addEventListener('click', async e => {
     }
   } catch (err) { console.error(err); toast('Something went wrong: ' + err.message); }
 });
+document.addEventListener('toggle', e => { if (e.target.dataset?.more !== undefined && F) F.more = e.target.open; }, true);
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') sheet(''); });
+let gy = null;
+document.addEventListener('touchstart', e => { gy = e.target.closest('.grab') ? e.touches[0].clientY : null; }, { passive: true });
+document.addEventListener('touchend', e => { if (gy != null && e.changedTouches[0].clientY - gy > 60) sheet(''); gy = null; });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.enter) document.querySelector('[data-act=unlock],[data-act=unlockkey],[data-act=cloudunlock],[data-act=cloudunlockkey]')?.click(); });
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'pw1') $('#meter').style.width = pwScore(t.value) * 25 + '%', $('#meter').style.background = ['#B45309', '#B45309', '#E3B450', '#4FA37C', '#7fe0b0'][pwScore(t.value)];
+  if ('q' in t.dataset && F) { F.q = t.value; $('#qres').innerHTML = itemPick(); return; }
   if (t.dataset.f && F) { F[t.dataset.f] = t.value; const k = t.dataset.f; if (['cat', 'sub', 'cur', 'purity', 'liq', 'owner'].includes(k)) { if (k === 'cat') { F.sub = ''; } if (k === 'sub') { const s = spec(F.kind, F.cat, F.sub); F.liq = s?.liq; } refreshItemSheet(); } else if ($('#prev')) $('#prev').textContent = (F.kind === 'liability' ? '-' : '') + fmt(itemValue(compileItem(), W.rates)); }
   if (t.dataset.w && W) W[t.dataset.w] = t.value;
   if (t.dataset.imp && IMP) IMP[t.dataset.imp] = t.value;
@@ -520,11 +568,11 @@ Cloud.onNotice = t => toast(t);
 Cloud.onStatus = t => { const e = $('#syncstat'); if (e) e.textContent = t; if (S && !['edit', 'compare'].includes(route) && !$('.sheet') && (/^Not synced/.test(t) !== !!$('#syncbanner'))) render(); };
 addEventListener('pagehide', () => { if (S && Cloud.active) Cloud.flush(S); });
 addEventListener('online', () => { if (S && Cloud.active && /^Not synced/.test(Cloud.status)) Cloud.flush(S); });
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== route && S && ['home', 'versions', 'rates', 'settings'].includes(h)) { route = h; render(); } });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== route && S && ['home', 'versions', 'rates', 'settings', 'set-display', 'set-cats', 'set-data', 'set-security', 'set-sync'].includes(h)) { route = h; render(); } });
 
 (async () => {
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
-  try { if (configured() && await Cloud.init()) { route = (await Cloud.hasProfile()) ? 'cloudlock' : 'cloudsetup'; return render(); } } catch (e) { console.error(e); toast('Could not reach sync: ' + e.message); }
+  try { if (configured() && await Cloud.init()) { route = (await Cloud.hasProfile()) ? 'cloudlock' : 'cloudsetup'; return render(); } } catch (e) { console.error(e); initErr = 'Google sync is unavailable right now (' + e.message + '). You can still use this device only.'; }
   if (await Vault.exists()) { route = 'lock'; $('#app').innerHTML = lock(); } else { route = 'welcome'; render(); }
 })();
