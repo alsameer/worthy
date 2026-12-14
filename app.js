@@ -1,0 +1,375 @@
+import { Vault } from './vault.js';
+import { CATALOG, LIABILITIES, ALL, OWNERS, LIQ, CURRENCIES, PURITY, spec } from './catalog.js';
+import { toMinor, itemValue, totals, byCategory, fmt, purityFactor, metalRate, fxRate } from './calc.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const today = () => new Date().toISOString().slice(0, 10);
+const COLORS = ['#006845', '#E3B450', '#06392A', '#4FA37C', '#B45309', '#8CC9A9', '#C9962B', '#2F7F5E', '#D98B4B', '#A8D5BD', '#7A6A2E', '#5C6F66', '#3E8E6D', '#F0C860'];
+
+const DEFAULT_RATES = () => ({ fetchedAt: null, source: 'Built-in defaults (not live)', fx: { USD: 85, EUR: 92, GBP: 107, AED: 23.1, SGD: 63, CAD: 61, AUD: 55, JPY: 0.56, CHF: 95 }, metal: { gold: 12500, silver: 150, platinum: 3300 }, premium: { gold: 0, silver: 0, platinum: 0 }, over: {} });
+let S = null;           // decrypted app state
+let route = 'welcome', W = null; // W = working copy of version being edited
+let hideSheetFn = null, unlockedAt = 0, hiddenAt = 0;
+const newState = () => ({ settings: { fmt: 'in', blur: false, showPersonal: false, hiddenCats: [], lastBackup: null }, versions: [], pinned: null, rates: DEFAULT_RATES() });
+const opts = () => ({ fmtStyle: S?.settings.fmt, showPersonal: S?.settings.showPersonal });
+const money = (m, c) => fmt(m, { ...opts(), compact: c });
+const persist = async () => { await Vault.save(S); };
+function toast(t) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 2600); }
+function go(r) { route = r; location.hash = r; render(); }
+function sheet(html) { $('#sheet').innerHTML = html ? `<div class="sheet">${html}</div>` : ''; }
+const saved = () => S.versions.filter(v => v.status === 'saved').sort((a, b) => a.asOf.localeCompare(b.asOf) || a.capturedAt.localeCompare(b.capturedAt));
+const latest = () => { const s = saved(); return S.pinned && s.find(v => v.id === S.pinned) || s[s.length - 1]; };
+const tot = v => totals(v.items, v.rates, opts());
+
+/* ---------------- Rates ---------------- */
+async function fetchRates(showMsg) {
+  const r = S.rates;
+  try {
+    const fx = await (await fetch('https://api.frankfurter.dev/v1/latest?base=INR')).json();
+    for (const c of CURRENCIES) if (c !== 'INR' && fx.rates?.[c]) r.fx[c] = 1 / fx.rates[c];
+    r.fxDate = fx.date;
+    let src = 'Frankfurter (ECB)';
+    try {
+      const usd = r.fx.USD;
+      const g = async s => (await (await fetch('https://api.gold-api.com/price/' + s)).json()).price;
+      const [au, ag, pt] = await Promise.all([g('XAU'), g('XAG'), g('XPT')]);
+      r.metal = { gold: au * usd / 31.1035, silver: ag * usd / 31.1035, platinum: pt * usd / 31.1035 };
+      src += ' + gold-api.com spot';
+    } catch { toast('Metal rates unavailable, keeping last values'); }
+    r.fetchedAt = new Date().toISOString(); r.source = src;
+    await persist(); if (showMsg) toast('Rates updated');
+  } catch { if (showMsg) toast('Could not fetch rates. Using last saved values.'); }
+}
+const stale = r => !r.fetchedAt || Date.now() - new Date(r.fetchedAt) > 864e5;
+
+/* ---------------- Charts ---------------- */
+function donut(rows) {
+  const total = rows.reduce((a, r) => a + r.v, 0) || 1; let a0 = -Math.PI / 2; const R = 60, r = 38;
+  const paths = rows.filter(r => r.v > 0).map((row, i) => {
+    const a1 = a0 + Math.min(row.v / total, .9999) * 2 * Math.PI, large = a1 - a0 > Math.PI ? 1 : 0;
+    const p = [Math.cos(a0) * R, Math.sin(a0) * R, Math.cos(a1) * R, Math.sin(a1) * R, Math.cos(a1) * r, Math.sin(a1) * r, Math.cos(a0) * r, Math.sin(a0) * r];
+    a0 = a1; return `<path d="M${p[0]} ${p[1]}A${R} ${R} 0 ${large} 1 ${p[2]} ${p[3]}L${p[4]} ${p[5]}A${r} ${r} 0 ${large} 0 ${p[6]} ${p[7]}Z" fill="${COLORS[i % COLORS.length]}"/>`;
+  }).join('');
+  return `<div class="row" style="align-items:flex-start;flex-wrap:wrap"><svg viewBox="-64 -64 128 128" width="150" height="150" role="img" aria-label="Allocation donut">${paths}</svg><div class="legend sp">${rows.filter(r => r.v > 0).map((r, i) => `<div><i style="background:${COLORS[i % COLORS.length]}"></i>${esc(r.name)} <b>${Math.round(r.v / total * 100)}%</b></div>`).join('')}</div></div>`;
+}
+function trend(vs) {
+  if (vs.length < 2) return `<p class="mut">Save two or more versions to see the trend.</p>`;
+  const pts = vs.map(v => ({ d: new Date(v.asOf).getTime(), n: tot(v).net, name: v.name }));
+  const xs = pts.map(p => p.d), ys = pts.map(p => p.n); const x0 = Math.min(...xs), x1 = Math.max(...xs) || 1, y0 = Math.min(...ys, 0), y1 = Math.max(...ys) || 1;
+  const X = d => 10 + (x1 === x0 ? 0 : (d - x0) / (x1 - x0)) * 280, Y = n => 100 - (y1 === y0 ? 0 : (n - y0) / (y1 - y0)) * 85;
+  return `<svg viewBox="0 0 300 115" width="100%" role="img" aria-label="Net worth trend"><polyline fill="none" stroke="#006845" stroke-width="2.5" points="${pts.map(p => X(p.d) + ',' + Y(p.n)).join(' ')}"/>${pts.map(p => `<circle cx="${X(p.d)}" cy="${Y(p.n)}" r="4" fill="#E3B450" stroke="#06392A"><title>${esc(p.name)}: ${money(p.n)}</title></circle>`).join('')}</svg>`;
+}
+function delta(cur, prev) {
+  if (!prev) return '';
+  const d = tot(cur).net - tot(prev).net, p = tot(prev).net ? d / Math.abs(tot(prev).net) * 100 : 0;
+  return `<span class="${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '▲' : '▼'} ${money(Math.abs(d), 1)} (${p.toFixed(1)}%)</span>`;
+}
+
+/* ---------------- Screens ---------------- */
+const logo = `<svg class="logo" viewBox="0 0 64 64"><circle cx="32" cy="32" r="22" fill="none" stroke="#006845" stroke-width="9"/><path d="M32 10a22 22 0 0 1 22 22" fill="none" stroke="#E3B450" stroke-width="9" stroke-linecap="round"/></svg>`;
+function welcome() {
+  return `<div class="full"><div>${logo}<h1>Worthy</h1><p class="tag">Know Your Worth. Make It Worthy.</p>
+  <button class="btn gold block" data-act="google">Continue with Google</button>
+  <p class="mut" style="text-align:center">Sync across devices</p>
+  <button class="btn sec block" data-act="device">Use on this device only</button>
+  <p class="mut" style="text-align:center">No login. Everything stays on this device, encrypted with your app password.</p>
+  <p class="mut" style="text-align:center"><a href="#restore" data-act="restore" style="color:var(--lgold)">Restore from an encrypted backup</a></p></div></div>`;
+}
+function setpw() {
+  return `<div class="full"><div>${logo}<h1>Set an app password</h1><p class="mut">It encrypts your data on this device. It is never stored or sent anywhere.</p>
+  <label>Password (8+ characters)</label><input id="pw1" type="password" autocomplete="new-password"><div class="bar"><i id="meter" style="width:0"></i></div>
+  <label>Confirm password</label><input id="pw2" type="password" autocomplete="new-password"><div class="err" id="err"></div>
+  <button class="btn gold block" style="margin-top:16px" data-act="createvault">Create encrypted vault</button>
+  <button class="btn ghost block" style="margin-top:8px;color:#fff" data-act="back">Back</button></div></div>`;
+}
+function reckey(k) {
+  return `<div class="full"><div>${logo}<h1>Save your recovery key</h1><p class="mut">If you forget your password, this key is the only way back in. Without the password or this key, nobody can recover your data.</p>
+  <div class="rk">${k}</div><button class="btn sec block" data-act="copykey" data-k="${k}">Copy key</button>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:16px"><input type="checkbox" id="saved" style="width:auto;min-height:0"> I have saved it somewhere safe</label>
+  <button class="btn gold block" style="margin-top:12px" data-act="keydone">Continue</button></div></div>`;
+}
+function lock(msg) {
+  return `<div class="full"><div>${logo}<h1>Worthy</h1><p class="tag">Know Your Worth. Make It Worthy.</p>
+  <label id="lbl">App password</label><input id="pw" type="password" autocomplete="current-password" data-enter="unlock"><div class="err" id="err">${msg || ''}</div>
+  <button class="btn gold block" style="margin-top:14px" data-act="unlock">Unlock</button>
+  <p class="mut" style="text-align:center"><a href="#" data-act="usekey" style="color:var(--lgold)">Forgot password? Use recovery key</a></p></div></div>`;
+}
+const NAV = [['home', '⌂', 'Home'], ['versions', '☰', 'Versions'], ['add', '+', 'Add'], ['rates', '₹', 'Rates'], ['settings', '⚙', 'Settings']];
+function shell(body) {
+  const cur = route === 'edit' || route === 'compare' ? 'versions' : route;
+  return `<div class="shell ${S.settings.blur ? 'blur' : ''}"><nav class="nav"><div class="brand">Worthy<small>Know Your Worth. Make It Worthy.</small></div>${NAV.map(([k, i, l]) => `<button data-act="nav" data-k="${k}" class="${k === 'add' ? 'add' : cur === k ? 'on' : ''}" aria-label="${l}"><span class="ic">${i}</span>${k === 'add' ? '<span style="display:none">Add</span>' : l}</button>`).join('')}</nav><main class="main">${body}</main></div>`;
+}
+function ratesStrip() {
+  const r = S.rates;
+  return `<div class="card"><div class="row"><h3>Live rates</h3><span class="sp"></span>${stale(r) ? '<span class="chip warn">stale</span>' : '<span class="chip">live</span>'}</div>
+  <div class="row mut" style="flex-wrap:wrap;gap:6px 18px;margin-top:8px"><span>Gold 24K ${fmt(metalRate(r, 'gold') * 100)}/g</span><span>Silver ${fmt(metalRate(r, 'silver') * 100)}/g</span><span>USD ₹${fxRate(r, 'USD').toFixed(2)}</span><span>EUR ₹${fxRate(r, 'EUR').toFixed(2)}</span></div></div>`;
+}
+function home() {
+  const sv = saved(), cur = latest();
+  if (!cur) return shell(`<div class="card" style="text-align:center;padding:32px"><h2>Your first version</h2><p class="mut">Enter what you own and owe, then save it as a named, dated version.</p><button class="btn" data-act="newver">Start your first version</button></div>${ratesStrip()}`);
+  const prev = sv[sv.indexOf(cur) - 1], t = tot(cur);
+  const cats = byCategory(cur.items, cur.rates, opts());
+  const rows = (kind) => Object.entries(cats).filter(([k]) => k.startsWith(kind)).map(([k, v]) => ({ name: k.split('|')[1], v })).sort((a, b) => b.v - a.v);
+  const liq = {}; cur.items.filter(i => i.kind === 'asset' && (i.cat !== 'Personal property' || S.settings.showPersonal)).forEach(i => liq[i.liq] = (liq[i.liq] || 0) + itemValue(i, cur.rates));
+  const ratio = t.assets ? Math.round(t.liabilities / t.assets * 100) : 0, liqNet = (liq.Liquid || 0) - t.liabilities;
+  let movers = '';
+  if (prev) {
+    const a = byCategory(cur.items, cur.rates, opts()), b = byCategory(prev.items, prev.rates, opts());
+    const m = [...new Set([...Object.keys(a), ...Object.keys(b)])].map(k => ({ k, d: (a[k] || 0) * (k.startsWith('liab') ? -1 : 1) - (b[k] || 0) * (k.startsWith('liab') ? -1 : 1) })).filter(x => x.d).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 4);
+    movers = `<div class="card"><h3>Top movers vs ${esc(prev.name)}</h3>${m.map(x => `<div class="li" style="cursor:default"><span class="sp">${esc(x.k.split('|')[1])}</span><span class="amt ${x.d >= 0 ? 'a' : 'l'}">${x.d >= 0 ? '+' : '-'}${money(Math.abs(x.d), 1)}</span></div>`).join('') || '<p class="mut">No change.</p>'}</div>`;
+  }
+  return shell(`<div class="hero"><div class="lbl">${esc(cur.name)} · as of ${esc(cur.asOf)}</div><div class="big">${money(t.net)}</div><div>${delta(cur, prev) || '<span class="mut">First version</span>'}</div>
+  <div class="sub"><span>Assets <b>${money(t.assets, 1)}</b></span><span>Liabilities <b>${money(t.liabilities, 1)}</b></span><span>Debt/asset <b>${ratio}%</b></span><span>Liquid net <b>${money(liqNet, 1)}</b></span></div></div>
+  <div class="grid two"><div class="card"><h3>Allocation by category</h3><br>${donut(rows('asset'))}</div><div class="card"><h3>Net worth trend</h3><br>${trend(sv)}</div></div>
+  <div class="grid two"><div class="card"><h3>By liquidity</h3><br>${donut(LIQ.map(l => ({ name: l, v: liq[l] || 0 })))}</div>${movers}</div>${ratesStrip()}`);
+}
+function versions() {
+  const all = [...S.versions].sort((a, b) => b.asOf.localeCompare(a.asOf));
+  const sv = saved();
+  return shell(`<div class="topbar"><h1>Versions</h1><span class="sp"></span><button class="btn" data-act="newver">New version</button></div>
+  ${all.length ? '' : '<div class="card mut">No versions yet.</div>'}
+  <div class="card" style="padding:4px 16px">${all.map(v => { const t = tot(v), p = sv[sv.indexOf(v) - 1]; return `<div class="li" data-act="openver" data-id="${v.id}"><div class="sp"><b>${esc(v.name)}</b> ${v.status === 'draft' ? '<span class="chip warn">draft</span>' : ''}${S.pinned === v.id ? '<span class="chip">pinned</span>' : ''}<div class="mut">${esc(v.asOf)} · ${v.items.length} items ${v.status === 'saved' && p ? '· ' + delta(v, p) : ''}</div></div><span class="amt ${t.net >= 0 ? 'a' : 'l'}">${money(t.net, 1)}</span><button class="btn ghost" data-act="vmenu" data-id="${v.id}" aria-label="More">⋯</button></div>`; }).join('')}</div>
+  ${sv.length >= 2 ? '<button class="btn sec" data-act="comparepick">Compare two versions</button>' : ''}`);
+}
+function editor() {
+  const t = totals(W.items, W.rates, opts());
+  const groups = {}; W.items.forEach(i => (groups[i.kind + '|' + i.cat] ||= []).push(i));
+  return shell(`<div class="topbar"><button class="btn ghost" data-act="closeedit">←</button><div class="sp"><h1 style="font-size:18px">${esc(W.name || 'Untitled version')}</h1><div class="mut">${W.baseId ? 'Editing saved version' : 'New version'} · as of ${esc(W.asOf)}</div></div><button class="btn" data-act="savedlg">Save</button></div>
+  <div class="sum"><span>Assets <b>${money(t.assets, 1)}</b></span><span>Liabilities <b>${money(t.liabilities, 1)}</b></span><span>Net <b>${money(t.net, 1)}</b></span></div>
+  <button class="btn sec block" data-act="additem" style="margin-bottom:12px">+ Add item</button>
+  ${Object.keys(groups).length ? '' : '<div class="card mut">No items yet. Tap Add item.</div>'}
+  ${Object.entries(groups).map(([k, its]) => `<div class="card" style="padding:4px 16px"><div class="li" style="cursor:default"><h3 class="sp">${esc(k.split('|')[1])}</h3><span class="mut">${k.startsWith('liab') ? 'liability' : ''}</span></div>${its.map(i => `<div class="li" data-act="edititem" data-id="${i.id}"><div class="sp"><b>${esc(i.name || i.sub)}</b><div class="mut">${esc(i.sub)}${i.owner !== 'Self' ? ' · ' + esc(i.owner) : ''}${i.cur && i.cur !== 'INR' ? ' · ' + esc(i.cur) : ''}</div></div><span class="amt ${i.kind === 'asset' ? 'a' : 'l'}">${i.kind === 'liability' ? '-' : ''}${money(itemValue(i, W.rates))}</span></div>`).join('')}</div>`).join('')}`);
+}
+function rates() {
+  const r = S.rates, row = (lbl, key, val, unit) => `<div class="row" style="margin-top:8px"><span class="sp">${lbl}</span><input style="width:130px" inputmode="decimal" data-rate="${key}" value="${val.toFixed(2)}"><span class="mut">${unit}</span></div>`;
+  return shell(`<div class="topbar"><h1>Rates</h1><span class="sp"></span><button class="btn" data-act="refresh">Refresh now</button></div>
+  <div class="card"><p class="mut">Source: ${esc(r.source)}${r.fetchedAt ? ' · fetched ' + new Date(r.fetchedAt).toLocaleString() : ''} ${stale(r) ? '<span class="chip warn">stale</span>' : ''}</p>
+  <p class="mut">Only metals and currency use live rates. Saving a version freezes the rates it used. Edit a value below to override it manually.</p></div>
+  <div class="card"><h3>Precious metals (INR per gram)</h3>${row('Gold 24K', 'm:gold', metalRate(r, 'gold'), '₹/g')}${row('Silver 999', 'm:silver', metalRate(r, 'silver'), '₹/g')}${row('Platinum', 'm:platinum', metalRate(r, 'platinum'), '₹/g')}
+  <label>Indian market premium over spot (duty and GST), % — gold</label><input inputmode="decimal" data-prem="gold" value="${r.premium.gold}"><label>Silver %</label><input inputmode="decimal" data-prem="silver" value="${r.premium.silver}">
+  <p class="mut">22K, 18K and 14K gold are derived from 24K by purity.</p></div>
+  <div class="card"><h3>Currency (INR per 1 unit)</h3>${CURRENCIES.filter(c => c !== 'INR').map(c => row(c, 'fx:' + c, fxRate(r, c), '₹')).join('')}</div>`);
+}
+function settings() {
+  const s = S.settings;
+  return shell(`<h1 class="topbar">Settings</h1>
+  <div class="card"><label>Number format</label><select data-set="fmt"><option value="in" ${s.fmt === 'in' ? 'selected' : ''}>Indian (lakh, crore)</option><option value="intl" ${s.fmt === 'intl' ? 'selected' : ''}>International (million)</option></select>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="blur" ${s.blur ? 'checked' : ''}> Hide amounts on screen (privacy blur)</label>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="showPersonal" ${s.showPersonal ? 'checked' : ''}> Count personal property (furniture, electronics) in net worth</label></div>
+  <div class="card"><h3>Categories</h3><p class="mut">Untick categories you never use to hide them from the Add dropdown.</p>${ALL.filter(c => c.kind).map(c => `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" style="width:auto;min-height:0" data-cat="${esc(c.cat)}" ${s.hiddenCats.includes(c.cat) ? '' : 'checked'}> ${esc(c.cat)} <span class="mut">${c.kind}</span></label>`).join('')}</div>
+  <div class="card"><h3>Security and backup</h3><p class="mut">Data is encrypted on this device (AES-256-GCM). Last backup: ${s.lastBackup ? new Date(s.lastBackup).toLocaleDateString() : 'never'}${!s.lastBackup || Date.now() - new Date(s.lastBackup) > 30 * 864e5 ? ' <span class="chip warn">backup due</span>' : ''}</p>
+  <div class="row" style="flex-wrap:wrap"><button class="btn" data-act="backup">Download encrypted backup</button><button class="btn sec" data-act="exportjson">Export JSON (unencrypted)</button><button class="btn sec" data-act="chpw">Change password</button><button class="btn sec" data-act="lockapp">Lock now</button></div></div>
+  <div class="card"><h3>Google account sync</h3><p class="mut">Not configured in this build. Needs a Google OAuth client ID and a small sync server.</p><button class="btn ghost" data-act="google">Continue with Google</button></div>
+  <div class="card"><h3 style="color:var(--br)">Delete everything</h3><p class="mut">Erases all data on this device. This cannot be undone.</p><button class="btn warn" data-act="wipe">Delete all data</button></div>`);
+}
+function compare(aId, bId) {
+  const sv = saved(); aId ||= sv[sv.length - 2]?.id; bId ||= sv[sv.length - 1]?.id;
+  const A = S.versions.find(v => v.id === aId), B = S.versions.find(v => v.id === bId);
+  const ca = byCategory(A.items, A.rates, opts()), cb = byCategory(B.items, B.rates, opts());
+  const keys = [...new Set([...Object.keys(ca), ...Object.keys(cb)])].sort();
+  const sel = (id, n) => `<select data-cmp="${n}">${sv.map(v => `<option value="${v.id}" ${v.id === id ? 'selected' : ''}>${esc(v.name)} (${v.asOf})</option>`).join('')}</select>`;
+  const ta = tot(A), tb = tot(B);
+  return shell(`<div class="topbar"><button class="btn ghost" data-act="nav" data-k="versions">←</button><h1>Compare</h1></div><div class="grid two">${sel(aId, 'a')}${sel(bId, 'b')}</div><div class="card" style="margin-top:12px"><table><tr><th>Category</th><th>${esc(A.name)}</th><th>${esc(B.name)}</th><th>Change</th></tr>
+  ${keys.map(k => { const x = ca[k] || 0, y = cb[k] || 0, sgn = k.startsWith('liab') ? -1 : 1, d = (y - x) * sgn; return `<tr><td>${esc(k.split('|')[1])}${sgn < 0 ? ' <span class="chip warn">liab</span>' : ''}</td><td>${money(x, 1)}</td><td>${money(y, 1)}</td><td class="${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '+' : '-'}${money(Math.abs(d), 1)}</td></tr>`; }).join('')}
+  <tr><td><b>Net worth</b></td><td><b>${money(ta.net, 1)}</b></td><td><b>${money(tb.net, 1)}</b></td><td class="${tb.net >= ta.net ? 'up' : 'dn'}"><b>${money(tb.net - ta.net, 1)}</b></td></tr></table></div>`);
+}
+
+/* ---------------- Item form ---------------- */
+let F = null; // item form state
+function itemSheet() {
+  const cats = ALL.filter(c => !S.settings.hiddenCats.includes(c.cat) && (c.cat !== 'Personal property' || true));
+  const sp = F.cat && F.sub ? spec(F.kind, F.cat, F.sub) : null;
+  const catDef = ALL.find(c => c.kind === F.kind && c.cat === F.cat);
+  const method = sp?.method, foreign = F.cur && F.cur !== 'INR';
+  const liab = F.kind === 'liability';
+  const num = (k, lbl, mode = 'decimal') => `<label>${lbl}</label><input inputmode="${mode}" data-f="${k}" value="${esc(F[k] ?? '')}">`;
+  const metal = sp?.metal || 'gold';
+  const preview = sp ? itemValue(F.compiled || compileItem(), W.rates) : 0;
+  return `<div class="row"><h2 class="sp">${F.id ? 'Edit item' : 'Add item'}</h2><button class="btn ghost" data-act="closesheet">✕</button></div>
+  <div class="tabs"><button class="btn ${F.kind === 'asset' ? '' : 'sec'}" data-act="kind" data-k="asset">Asset</button><button class="btn ${liab ? '' : 'sec'}" data-act="kind" data-k="liability">Liability</button></div>
+  <label>Category</label><select data-f="cat"><option value="">Select category…</option>${cats.filter(c => c.kind === F.kind).map(c => `<option ${c.cat === F.cat ? 'selected' : ''}>${esc(c.cat)}</option>`).join('')}</select>
+  ${catDef ? `<label>Sub-type</label><select data-f="sub"><option value="">Select sub-type…</option>${catDef.subs.map(s => `<option ${s === F.sub ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>` : ''}
+  ${sp ? `<label>Name</label><input data-f="name" value="${esc(F.name || '')}" placeholder="e.g. HDFC savings">
+  <label>${liab ? 'Lender / owed to' : 'Institution'}</label><input data-f="inst" value="${esc(F.inst || '')}">
+  ${method === 'metal' ? `<label>Weight (grams)</label><input inputmode="decimal" data-f="grams" value="${esc(F.grams ?? '')}"><label>Purity</label><select data-f="purity">${PURITY[metal].map(p => `<option ${p[0] === (F.purity || PURITY[metal][0][0]) ? 'selected' : ''}>${p[0]}</option>`).join('')}</select><p class="mut">Valued at ${fmt(metalRate(W.rates, metal) * 100)}/g (pure) from this version's rates.</p>`
+    : method === 'units' ? `${num('units', 'Units / quantity')}${num('price', 'Price per unit (' + (F.cur || 'INR') + ')')}`
+    : num('amount', (liab ? 'Outstanding amount' : 'Current value') + ' (' + (F.cur || 'INR') + ')')}
+  ${method !== 'metal' ? `<label>Currency</label><select data-f="cur">${CURRENCIES.map(c => `<option ${c === (F.cur || 'INR') ? 'selected' : ''}>${c}</option>`).join('')}</select>` : ''}
+  ${foreign && method !== 'metal' ? `<p class="mut">1 ${F.cur} = ₹${fxRate(W.rates, F.cur).toFixed(2)}</p>` : ''}
+  <div class="row"><div class="sp"><label>Owner</label><select data-f="owner">${OWNERS.map(o => `<option ${o === (F.owner || 'Self') ? 'selected' : ''}>${o}</option>`).join('')}</select></div><div class="sp"><label>Ownership share %</label><input inputmode="decimal" data-f="share" value="${F.share ?? 100}"></div></div>
+  ${!liab ? `<label>Liquidity</label><select data-f="liq">${LIQ.map(l => `<option ${l === (F.liq || sp.liq) ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}
+  ${liab ? `${sp.fields.includes('rate') ? num('rate', 'Interest rate %') : ''}${sp.fields.includes('emi') ? num('emi', 'EMI (₹)') : ''}${sp.fields.includes('end') ? `<label>End date</label><input type="date" data-f="end" value="${esc(F.end || '')}">` : ''}${sp.fields.includes('due') ? `<label>Due date</label><input type="date" data-f="due" value="${esc(F.due || '')}">` : ''}${sp.fields.includes('linked') ? `<label>Linked asset</label><input data-f="linked" value="${esc(F.linked || '')}">` : ''}` : `<label>Maturity / end date (optional)</label><input type="date" data-f="maturity" value="${esc(F.maturity || '')}">`}
+  <label>Notes</label><input data-f="notes" value="${esc(F.notes || '')}">
+  <div class="sum" style="margin-top:14px"><span>Value in INR</span><b id="prev">${liab ? '-' : ''}${fmt(preview)}</b></div>` : ''}
+  <div class="row" style="margin-top:12px">${F.id ? '<button class="btn ghost" data-act="dupitem">Duplicate</button><button class="btn warn" data-act="delitem">Delete</button>' : ''}<span class="sp"></span><button class="btn" data-act="saveitem" ${sp ? '' : 'disabled'}>${F.id ? 'Done' : 'Add'}</button></div>`;
+}
+function compileItem() {
+  const sp = spec(F.kind, F.cat, F.sub), pm = x => toMinor(x), pf = x => parseFloat(x) || 0;
+  const it = { id: F.id || uid(), kind: F.kind, cat: F.cat, sub: F.sub, name: F.name || F.sub, inst: F.inst || '', owner: F.owner || 'Self', share: F.share === '' ? 100 : pf(F.share ?? 100), cur: F.cur || 'INR', method: sp.method, liq: F.liq || sp.liq, notes: F.notes || '', maturity: F.maturity || '', rate: F.rate, emi: F.emi, end: F.end, due: F.due, linked: F.linked };
+  if (sp.method === 'metal') { it.metal = sp.metal; it.grams = pf(F.grams); it.purity = F.purity || PURITY[sp.metal][0][0]; it.cur = 'INR'; }
+  else if (sp.method === 'units') { it.units = pf(F.units); it.price = pm(F.price); }
+  else it.amount = pm(F.amount);
+  return it;
+}
+function openItem(it) {
+  F = it ? { ...it, amount: it.amount != null ? it.amount / 100 : '', price: it.price != null ? it.price / 100 : '' } : { kind: 'asset', owner: 'Self', share: 100, cur: 'INR' };
+  sheet(itemSheet());
+}
+function refreshItemSheet() { const y = $('.sheet')?.scrollTop; sheet(itemSheet()); if ($('.sheet')) $('.sheet').scrollTop = y; }
+
+/* ---------------- Save dialog ---------------- */
+function summary(oldV, items) {
+  const o = Object.fromEntries(oldV.items.map(i => [i.id, i])), n = Object.fromEntries(items.map(i => [i.id, i]));
+  const added = items.filter(i => !o[i.id]), removed = oldV.items.filter(i => !n[i.id]);
+  const changed = items.filter(i => o[i.id] && (itemValue(o[i.id], oldV.rates) !== itemValue(i, W.rates) || o[i.id].name !== i.name));
+  return { added, removed, changed, before: tot(oldV).net, after: totals(items, W.rates, opts()).net };
+}
+let SD = { mode: 'new', name: '', asOf: '', upd: false };
+function saveSheet() {
+  const base = W.baseId && S.versions.find(v => v.id === W.baseId);
+  const modes = [['new', 'Save as new version'], ...(base && base.status === 'saved' ? [['over', `Overwrite “${esc(base.name)}”`]] : []), ['draft', 'Save as draft']];
+  let body = '';
+  if (SD.mode === 'new' || SD.mode === 'draft') body = `<label>Version name</label><input data-sd="name" value="${esc(SD.name)}" placeholder="e.g. FY25-26 Year end"><label>As-of date</label><input type="date" data-sd="asOf" value="${esc(SD.asOf)}">`;
+  else { const s = summary(base, W.items); body = `<div class="card"><b>What will change</b><p class="mut">${s.added.length} added · ${s.removed.length} removed · ${s.changed.length} changed</p><p>Net worth ${money(s.before)} → <b>${money(s.after)}</b></p><p class="mut">The last 5 overwritten states are kept for undo.</p></div><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-sd="upd" ${SD.upd ? 'checked' : ''}> Update rates to now</label>`; }
+  return `<div class="row"><h2 class="sp">Save</h2><button class="btn ghost" data-act="closesheet">✕</button></div><div class="tabs" style="flex-direction:column">${modes.map(([k, l]) => `<button class="btn ${SD.mode === k ? '' : 'sec'}" data-act="sdmode" data-k="${k}">${l}</button>`).join('')}</div>${body}<div class="err" id="err"></div><button class="btn ${SD.mode === 'over' ? 'warn' : ''} block" style="margin-top:14px" data-act="dosave">${SD.mode === 'over' ? 'Confirm overwrite' : SD.mode === 'draft' ? 'Save draft' : 'Save version'}</button>`;
+}
+async function doSave() {
+  const base = W.baseId && S.versions.find(v => v.id === W.baseId), now = new Date().toISOString();
+  if (SD.mode === 'over') {
+    base.history = [...(base.history || []), { at: now, copy: JSON.parse(JSON.stringify({ name: base.name, asOf: base.asOf, items: base.items, rates: base.rates })) }].slice(-5);
+    base.items = W.items; base.modifiedAt = now; if (SD.upd) base.rates = JSON.parse(JSON.stringify(S.rates));
+    toast('Version overwritten');
+  } else {
+    const name = SD.name.trim(); if (!name) return $('#err').textContent = 'Give the version a name.';
+    if (S.versions.some(v => v.name.toLowerCase() === name.toLowerCase() && v.id !== (SD.mode === 'draft' ? W.baseId : null))) return $('#err').textContent = 'A version with this name already exists.';
+    if (SD.mode === 'draft' && W.baseId && S.versions.find(v => v.id === W.baseId)?.status === 'draft') { const d = S.versions.find(v => v.id === W.baseId); Object.assign(d, { name, asOf: SD.asOf, items: W.items, modifiedAt: now }); }
+    else S.versions.push({ id: uid(), name, asOf: SD.asOf || today(), status: SD.mode === 'draft' ? 'draft' : 'saved', notes: '', capturedAt: now, modifiedAt: now, items: W.items, rates: JSON.parse(JSON.stringify(W.rates)), history: [] });
+    toast(SD.mode === 'draft' ? 'Draft saved' : 'Version saved');
+  }
+  await persist(); sheet(''); W = null; go(SD.mode === 'draft' ? 'versions' : 'home');
+}
+function startEdit(v, copyFrom) {
+  const src = v || copyFrom;
+  W = { baseId: v?.id || null, name: v ? v.name : '', asOf: v ? v.asOf : today(), items: src ? JSON.parse(JSON.stringify(src.items)).map(i => v ? i : { ...i, id: uid() }) : [], rates: src && v ? JSON.parse(JSON.stringify(src.rates)) : JSON.parse(JSON.stringify(S.rates)) };
+  go('edit');
+}
+
+/* ---------------- Render + events ---------------- */
+function render() {
+  const app = $('#app');
+  if (!S && route !== 'setpw' && route !== 'reckey') { if (route !== 'welcome' && route !== 'lock') route = 'welcome'; }
+  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), home, versions, edit: editor, rates, settings, compare: () => compare(W?.a, W?.b) }[route] || home)();
+  if (route === 'compare') { /* uses W as scratch */ }
+}
+const pwScore = p => Math.min(4, (p.length >= 8) + (p.length >= 12) + (/[A-Z]/.test(p) && /[a-z]/.test(p)) + (/\d/.test(p) && /[^A-Za-z0-9]/.test(p)));
+function download(name, text, type = 'application/json') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
+function pick(cb) { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => cb(await i.files[0].text()); i.click(); }
+function promptSheet(title, label, cta, act, extra = '') { sheet(`<div class="row"><h2 class="sp">${title}</h2><button class="btn ghost" data-act="closesheet">✕</button></div><label>${label}</label><input id="pw" type="password">${extra}<div class="err" id="err"></div><button class="btn block" style="margin-top:14px" data-act="${act}">${cta}</button>`); }
+
+let restoreText = null;
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-act]'); if (!el) return; const a = el.dataset.act, id = el.dataset.id;
+  if (el.tagName === 'A') e.preventDefault();
+  try {
+    switch (a) {
+      case 'google': toast('Google sign-in needs an OAuth client ID. Use "this device only" for now.'); break;
+      case 'device': go('setpw'); break;
+      case 'back': go('welcome'); break;
+      case 'createvault': {
+        const p = $('#pw1').value, c = $('#pw2').value;
+        if (p.length < 8) return $('#err').textContent = 'Use at least 8 characters.'; if (p !== c) return $('#err').textContent = 'Passwords do not match.';
+        el.disabled = true; el.textContent = 'Encrypting…'; S = newState();
+        const k = await Vault.create(p, S); $('#app').innerHTML = reckey(k); break;
+      }
+      case 'copykey': navigator.clipboard?.writeText(el.dataset.k); toast('Copied'); break;
+      case 'keydone': if (!$('#saved').checked) return toast('Tick the box once the key is saved'); unlockedAt = Date.now(); fetchRates(); go('home'); break;
+      case 'unlock': await doUnlock(false); break;
+      case 'usekey': $('#lbl').textContent = 'Recovery key'; $('#pw').type = 'text'; $('#pw').value = ''; el.parentElement.innerHTML = ''; $('.full button[data-act=unlock]').dataset.act = 'unlockkey'; break;
+      case 'unlockkey': await doUnlock(true); break;
+      case 'restore': pick(t => { restoreText = t; promptSheet('Restore backup', 'Backup password', 'Restore', 'dorestore'); }); break;
+      case 'dorestore': try { S = await Vault.restoreBackup(restoreText, $('#pw').value, false); S.rates ||= DEFAULT_RATES(); sheet(''); unlockedAt = Date.now(); go('home'); } catch { $('#err').textContent = 'Wrong password or invalid backup.'; } break;
+      case 'nav': { const k = el.dataset.k; if (k === 'add') { if (route !== 'edit') { const l = latest(); return startEdit(null, l), openItem(); } return openItem(); } go(k); break; }
+      case 'newver': {
+        const l = latest(); if (!l) return startEdit(null, null);
+        sheet(`<div class="row"><h2 class="sp">New version</h2><button class="btn ghost" data-act="closesheet">✕</button></div><button class="btn block" data-act="copynew">Copy “${esc(l.name)}” and edit changes</button><br><button class="btn sec block" data-act="blanknew">Start blank</button>`); break;
+      }
+      case 'copynew': sheet(''); startEdit(null, latest()); break;
+      case 'blanknew': sheet(''); startEdit(null, null); break;
+      case 'openver': { if (e.target.closest('[data-act=vmenu]')) break; startEdit(S.versions.find(v => v.id === id)); break; }
+      case 'vmenu': { e.stopPropagation(); const v = S.versions.find(x => x.id === id);
+        sheet(`<div class="row"><h2 class="sp">${esc(v.name)}</h2><button class="btn ghost" data-act="closesheet">✕</button></div>
+        <button class="btn sec block" data-act="vact" data-id="${id}" data-k="rename">Rename / change date</button><br><br><button class="btn sec block" data-act="vact" data-id="${id}" data-k="dup">Duplicate</button><br><br>
+        ${v.status === 'saved' ? `<button class="btn sec block" data-act="vact" data-id="${id}" data-k="pin">${S.pinned === id ? 'Unpin from dashboard' : 'Pin to dashboard'}</button><br><br>` : ''}
+        ${v.history?.length ? `<button class="btn sec block" data-act="vact" data-id="${id}" data-k="undo">Undo last overwrite (${v.history.length} kept)</button><br><br>` : ''}
+        <button class="btn warn block" data-act="vact" data-id="${id}" data-k="del">Delete</button>`); break; }
+      case 'vact': { const v = S.versions.find(x => x.id === id), k = el.dataset.k;
+        if (k === 'rename') { sheet(`<h2>Rename</h2><label>Name</label><input data-rn="name" value="${esc(v.name)}"><label>As-of date</label><input type="date" data-rn="asOf" value="${esc(v.asOf)}"><button class="btn block" style="margin-top:14px" data-act="dorename" data-id="${id}">Save</button>`); break; }
+        if (k === 'dup') { let n = v.name + ' copy', i = 2; while (S.versions.some(x => x.name === n)) n = v.name + ' copy ' + i++; S.versions.push({ ...JSON.parse(JSON.stringify(v)), id: uid(), name: n, history: [], capturedAt: new Date().toISOString(), modifiedAt: new Date().toISOString() }); toast('Duplicated'); }
+        if (k === 'pin') S.pinned = S.pinned === id ? null : id;
+        if (k === 'undo') { const h = v.history.pop(); Object.assign(v, { items: h.copy.items, rates: h.copy.rates }); toast('Reverted to previous state'); }
+        if (k === 'del') { if (!confirm('Delete "' + v.name + '"? This cannot be undone.')) break; S.versions = S.versions.filter(x => x.id !== id); if (S.pinned === id) S.pinned = null; }
+        await persist(); sheet(''); render(); break; }
+      case 'dorename': { const v = S.versions.find(x => x.id === id), n = $('[data-rn=name]').value.trim(); if (!n || S.versions.some(x => x.id !== id && x.name.toLowerCase() === n.toLowerCase())) return toast('Name is empty or already used'); v.name = n; v.asOf = $('[data-rn=asOf]').value || v.asOf; await persist(); sheet(''); render(); break; }
+      case 'comparepick': W = null; go('compare'); break;
+      case 'additem': openItem(); break;
+      case 'edititem': openItem(W.items.find(i => i.id === id)); break;
+      case 'kind': F = { kind: el.dataset.k, owner: 'Self', share: 100, cur: 'INR' }; refreshItemSheet(); break;
+      case 'saveitem': { const it = compileItem(); const i = W.items.findIndex(x => x.id === it.id); if (i >= 0) W.items[i] = it; else W.items.push(it); sheet(''); render(); break; }
+      case 'dupitem': { const it = compileItem(); it.id = uid(); it.name += ' copy'; W.items.push(it); sheet(''); render(); break; }
+      case 'delitem': W.items = W.items.filter(i => i.id !== F.id); sheet(''); render(); break;
+      case 'closesheet': sheet(''); break;
+      case 'closeedit': if (!W.items.length || confirm('Leave without saving? Unsaved changes will be lost.')) { W = null; go('versions'); } break;
+      case 'savedlg': { const b = W.baseId && S.versions.find(v => v.id === W.baseId); SD = { mode: b && b.status === 'saved' ? 'over' : 'new', name: b?.status === 'draft' ? b.name : (b && b.status === 'saved' ? '' : W.name || ''), asOf: W.asOf, upd: false }; sheet(saveSheet()); break; }
+      case 'sdmode': SD.mode = el.dataset.k; if (SD.mode !== 'over' && !SD.name) SD.name = ''; sheet(saveSheet()); break;
+      case 'dosave': await doSave(); break;
+      case 'refresh': el.disabled = true; el.textContent = 'Fetching…'; await fetchRates(true); render(); break;
+      case 'backup': download('worthy-backup-' + today() + '.json', await Vault.exportBackup()); S.settings.lastBackup = new Date().toISOString(); await persist(); render(); break;
+      case 'exportjson': if (confirm('This file is NOT encrypted. Keep it somewhere safe.')) download('worthy-export-' + today() + '.json', JSON.stringify(S, null, 1)); break;
+      case 'chpw': promptSheet('Change password', 'New password (8+ characters)', 'Change', 'dochpw'); break;
+      case 'dochpw': { const p = $('#pw').value; if (p.length < 8) return $('#err').textContent = 'Use at least 8 characters.'; await Vault.changePassword(p); sheet(''); toast('Password changed'); break; }
+      case 'lockapp': lockNow(); break;
+      case 'wipe': if (confirm('Delete ALL data on this device? This cannot be undone.') && prompt('Type DELETE to confirm') === 'DELETE') { await Vault.wipe(); S = null; go('welcome'); } break;
+    }
+  } catch (err) { console.error(err); toast('Something went wrong: ' + err.message); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.enter) document.querySelector('[data-act=unlock],[data-act=unlockkey]')?.click(); });
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'pw1') $('#meter').style.width = pwScore(t.value) * 25 + '%', $('#meter').style.background = ['#B45309', '#B45309', '#E3B450', '#4FA37C', '#7fe0b0'][pwScore(t.value)];
+  if (t.dataset.f && F) { F[t.dataset.f] = t.value; const k = t.dataset.f; if (['cat', 'sub', 'cur', 'purity', 'liq', 'owner'].includes(k)) { if (k === 'cat') { F.sub = ''; } if (k === 'sub') { const s = spec(F.kind, F.cat, F.sub); F.liq = s?.liq; } refreshItemSheet(); } else if ($('#prev')) $('#prev').textContent = (F.kind === 'liability' ? '-' : '') + fmt(itemValue(compileItem(), W.rates)); }
+  if (t.dataset.sd) SD[t.dataset.sd] = t.type === 'checkbox' ? t.checked : t.value;
+  if (t.dataset.rate) { const v = parseFloat(t.value); S.rates.over ||= {}; if (v > 0) S.rates.over[t.dataset.rate] = v; else delete S.rates.over[t.dataset.rate]; persist(); }
+  if (t.dataset.prem) { S.rates.premium[t.dataset.prem] = parseFloat(t.value) || 0; persist(); }
+});
+document.addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.set) { S.settings[t.dataset.set] = t.value; await persist(); render(); }
+  if (t.dataset.chk) { S.settings[t.dataset.chk] = t.checked; await persist(); render(); }
+  if (t.dataset.cat) { const h = S.settings.hiddenCats; if (t.checked) S.settings.hiddenCats = h.filter(c => c !== t.dataset.cat); else h.push(t.dataset.cat); await persist(); }
+  if (t.dataset.cmp) { W = { ...(W || {}), [t.dataset.cmp]: t.value }; const o = t.dataset.cmp === 'a' ? 'b' : 'a'; W[o] ||= $(`[data-cmp=${o}]`).value; render(); }
+  if (t.dataset.rate) render();
+});
+async function doUnlock(isKey) {
+  const f = JSON.parse(localStorage.getItem('wfail') || '{"n":0,"until":0}');
+  if (Date.now() < f.until) return $('#err').textContent = `Too many attempts. Try again in ${Math.ceil((f.until - Date.now()) / 1000)}s.`;
+  try {
+    S = await Vault.unlock($('#pw').value, isKey); localStorage.removeItem('wfail');
+    S.settings.hiddenCats ||= []; S.rates ||= DEFAULT_RATES(); unlockedAt = Date.now();
+    if (stale(S.rates)) fetchRates();
+    go(route === 'lock' || route === 'welcome' ? 'home' : route);
+  } catch {
+    f.n++; if (f.n >= 5) f.until = Date.now() + (f.n >= 10 ? 300e3 : 30e3); localStorage.setItem('wfail', JSON.stringify(f));
+    $('#err').textContent = isKey ? 'That recovery key is not right.' : 'Wrong password.';
+  }
+}
+function lockNow() { Vault.lock(); S = null; W = null; sheet(''); route = 'lock'; $('#app').innerHTML = lock(); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (S && hiddenAt && Date.now() - hiddenAt > 300e3) lockNow(); });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== route && S && ['home', 'versions', 'rates', 'settings'].includes(h)) { route = h; render(); } });
+
+(async () => {
+  navigator.storage?.persist?.();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+  if (await Vault.exists()) { route = 'lock'; $('#app').innerHTML = lock(); } else { route = 'welcome'; render(); }
+})();
