@@ -1,4 +1,4 @@
-const C='worthy-v3',F=['./','index.html','styles.css','app.js','calc.js','catalog.js','vault.js','sync.js','excel.js','vendor/exceljs.min.js','config.js','vendor/supabase.js','icon.svg'];
+const C='worthy-v4',F=['./','index.html','styles.css','app.js','calc.js','catalog.js','vault.js','sync.js','excel.js','vendor/exceljs.min.js','config.js','vendor/supabase.js','icon.svg'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(u.origin!==location.origin)return;

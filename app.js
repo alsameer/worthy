@@ -16,6 +16,8 @@ const COLORS = ['#006845', '#E3B450', '#06392A', '#4FA37C', '#B45309', '#8CC9A9'
 const DEFAULT_RATES = () => ({ fetchedAt: null, source: 'Manual values (live rates not fetched)', fx: { USD: 85, EUR: 92, GBP: 107, AED: 23.1, SGD: 63, CAD: 61, AUD: 55, JPY: 0.56, CHF: 95 }, metal: { gold: 12500, silver: 150, platinum: 3300 }, premium: { gold: 0, silver: 0, platinum: 0 }, over: {} });
 let S = null;           // decrypted app state
 let route = 'welcome', W = null; // W = working copy of version being edited
+const STARTERS = [['Savings account', 'asset', 'Cash and bank', 'Savings account'], ['Fixed deposit', 'asset', 'Deposits', 'Bank fixed deposit'], ['EPF', 'asset', 'Retirement', 'EPF'], ['PPF', 'asset', 'Retirement', 'PPF'], ['Gold jewellery', 'asset', 'Gold and precious metals', 'Gold jewellery'], ['Stocks', 'asset', 'Equity', 'Indian stocks'], ['Mutual funds', 'asset', 'Mutual funds and ETFs', 'Equity fund'], ['Home', 'asset', 'Real estate', 'Primary home'], ['Car', 'asset', 'Vehicles', 'Car'], ['Home loan', 'liability', 'Home and property loans', 'Home loan'], ['Car loan', 'liability', 'Vehicle loans', 'Car loan'], ['Credit card', 'liability', 'Personal and consumer credit', 'Credit card outstanding']];
+let picked = new Set(['Savings account']), allocView = 'cat';
 let initErr = '', hideSheetFn = null, unlockedAt = 0, hiddenAt = 0;
 const newState = () => ({ settings: { fmt: 'in', blur: false, showPersonal: false, hiddenCats: [], lastBackup: null }, versions: [], pinned: null, rates: DEFAULT_RATES() });
 const opts = () => ({ fmtStyle: S?.settings.fmt, showPersonal: S?.settings.showPersonal });
@@ -50,22 +52,19 @@ async function fetchRates(showMsg) {
 const stale = r => !r.fetchedAt || Date.now() - new Date(r.fetchedAt) > 864e5;
 
 /* ---------------- Charts ---------------- */
-function donut(rows) {
-  const total = rows.reduce((a, r) => a + r.v, 0) || 1; let a0 = -Math.PI / 2; const R = 60, r = 38;
-  const paths = rows.filter(r => r.v > 0).map((row, i) => {
-    const a1 = a0 + Math.min(row.v / total, .9999) * 2 * Math.PI, large = a1 - a0 > Math.PI ? 1 : 0;
-    const p = [Math.cos(a0) * R, Math.sin(a0) * R, Math.cos(a1) * R, Math.sin(a1) * R, Math.cos(a1) * r, Math.sin(a1) * r, Math.cos(a0) * r, Math.sin(a0) * r];
-    a0 = a1; return `<path d="M${p[0]} ${p[1]}A${R} ${R} 0 ${large} 1 ${p[2]} ${p[3]}L${p[4]} ${p[5]}A${r} ${r} 0 ${large} 0 ${p[6]} ${p[7]}Z" fill="${COLORS[i % COLORS.length]}"/>`;
-  }).join('');
-  return `<div class="row" style="align-items:flex-start;flex-wrap:wrap"><svg viewBox="-64 -64 128 128" width="150" height="150" role="img" aria-label="Allocation donut">${paths}</svg><div class="legend sp">${rows.filter(r => r.v > 0).map((r, i) => `<div><i style="background:${COLORS[i % COLORS.length]}"></i>${esc(r.name)} <b>${Math.round(r.v / total * 100)}%</b></div>`).join('')}</div></div>`;
-}
 function trend(vs) {
   if (vs.length < 2) return `<p class="mut">Save two or more versions to see the trend.</p>`;
   const pts = vs.map(v => ({ d: new Date(v.asOf).getTime(), n: tot(v).net, name: v.name }));
   const xs = pts.map(p => p.d), ys = pts.map(p => p.n); const x0 = Math.min(...xs), x1 = Math.max(...xs) || 1, y0 = Math.min(...ys, 0), y1 = Math.max(...ys) || 1;
   const X = d => 16 + (x1 === x0 ? 0 : (d - x0) / (x1 - x0)) * 326, Y = n => 112 - (y1 === y0 ? 0 : (n - y0) / (y1 - y0)) * 84;
   const line = pts.map(p => X(p.d) + ' ' + Y(p.n)).join(' L');
-  return `<svg viewBox="0 0 358 150" width="100%" role="img" aria-label="Net worth trend"><g stroke="#E3E6EA"><line x1="8" x2="350" y1="20" y2="20"/><line x1="8" x2="350" y1="70" y2="70"/><line x1="8" x2="350" y1="120" y2="120" stroke="#CBD2DA"/></g><path d="M${line} L${X(pts[pts.length - 1].d)} 120 L${X(pts[0].d)} 120Z" fill="#E3B450" fill-opacity=".10"/><path d="M${line}" fill="none" stroke="#006845" stroke-width="2.5" stroke-linejoin="round"/>${pts.map((p, i) => `<circle cx="${X(p.d)}" cy="${Y(p.n)}" r="${i === pts.length - 1 ? 5.5 : 4.5}" fill="${i === pts.length - 1 ? '#006845' : '#fff'}" stroke="#006845" stroke-width="2"><title>${esc(p.name)}: ${money(p.n)}</title></circle>`).join('')}<g font-size="11" fill="#556070" font-family="Inter,sans-serif"><text x="10" y="140">${esc(vs[0].asOf)}</text><text x="350" y="140" text-anchor="end">${esc(vs[vs.length - 1].asOf)}</text></g><g font-size="11.5" font-weight="600" fill="#06392A" font-family="Inter,sans-serif"><text x="${X(pts[pts.length - 1].d)}" y="${Math.max(12, Y(pts[pts.length - 1].n) - 10)}" text-anchor="end">${money(pts[pts.length - 1].n, 1)}</text></g></svg>`;
+  return `<svg viewBox="0 0 358 150" width="100%" role="img" aria-label="Net worth trend"><g style="stroke:var(--line)"><line x1="8" x2="350" y1="20" y2="20"/><line x1="8" x2="350" y1="70" y2="70"/><line x1="8" x2="350" y1="120" y2="120" style="stroke:var(--field)"/></g><path d="M${line} L${X(pts[pts.length - 1].d)} 120 L${X(pts[0].d)} 120Z" fill="#E3B450" fill-opacity=".10"/><path d="M${line}" fill="none" style="stroke:var(--gt)" stroke-width="2.5" stroke-linejoin="round"/>${pts.map((p, i) => `<circle cx="${X(p.d)}" cy="${Y(p.n)}" r="${i === pts.length - 1 ? 5.5 : 4.5}" style="fill:${i === pts.length - 1 ? 'var(--gt)' : 'var(--card)'};stroke:var(--gt)" stroke-width="2"><title>${esc(p.name)}: ${money(p.n)}</title></circle>`).join('')}<g font-size="11" style="fill:var(--mut)" font-family="Inter,sans-serif"><text x="10" y="140">${dt(vs[0].asOf)}</text><text x="350" y="140" text-anchor="end">${dt(vs[vs.length - 1].asOf)}</text></g><g font-size="11.5" font-weight="600" style="fill:var(--tx)" font-family="Inter,sans-serif"><text x="${X(pts[pts.length - 1].d)}" y="${Math.max(12, Y(pts[pts.length - 1].n) - 10)}" text-anchor="end">${money(pts[pts.length - 1].n, 1)}</text></g></svg>`;
+}
+function spark(vs) {
+  if (vs.length < 2) return '';
+  const ys = vs.map(v => tot(v).net), lo = Math.min(...ys), hi = Math.max(...ys);
+  const pts = ys.map((n, i) => `${i / (ys.length - 1) * 100},${hi === lo ? 15 : 27 - (n - lo) / (hi - lo) * 24}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="#F0C860" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
 }
 function delta(cur, prev) {
   if (!prev) return '';
@@ -74,6 +73,19 @@ function delta(cur, prev) {
 }
 
 /* ---------------- Screens ---------------- */
+function mkItem(kind, cat, sub, name, extra = {}) {
+  const sp = spec(kind, cat, sub), it = { id: uid(), kind, cat, sub, name: name || sub, inst: '', owner: 'Self', share: 100, cur: 'INR', method: sp.method, liq: sp.liq, notes: '', maturity: '', ...extra };
+  if (sp.method === 'metal') Object.assign(it, { metal: sp.metal, grams: 0, purity: sub === 'Gold jewellery' ? '22K' : PURITY[sp.metal][0][0], ...extra });
+  else if (sp.method === 'units') Object.assign(it, { units: 0, price: 0, ...extra }); else Object.assign(it, { amount: 0, ...extra });
+  return it;
+}
+function onboard() {
+  return `<section class="card onb"><h2>What do you have?</h2><p class="mut" style="margin:4px 0 12px">Tick what applies. You then type one amount for each and save your first version.</p>
+  <div class="chipsel">${STARTERS.map(([n]) => `<button class="selchip ${picked.has(n) ? 'on' : ''}" data-act="starter" data-k="${esc(n)}" aria-pressed="${picked.has(n)}">${picked.has(n) ? '✓ ' : ''}${esc(n)}</button>`).join('')}</div>
+  <button class="btn block" style="margin-top:14px" data-act="startgo" ${picked.size ? '' : 'disabled'}>Enter amounts (${picked.size})</button>
+  <div class="two2" style="margin-top:10px"><button class="btn ghost" data-act="ximport">Import from Excel</button><button class="btn ghost" data-act="sample">Try sample data</button></div>
+  <p class="mut" style="margin:12px 0 0;text-align:center"><a href="#" data-act="xltemplate">Download the Excel template</a> to fill in offline.</p></section>`;
+}
 const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke="#006845" stroke-width="9"/><path d="M32 10a22 22 0 0 1 22 22" fill="none" stroke="#E3B450" stroke-width="9" stroke-linecap="round"/></svg>`;
 const logo = `<span class="logo">${LOGO}</span>`;
 function aboutSheet() {
@@ -124,16 +136,19 @@ function lock(msg) {
   <p class="mut" style="text-align:center"><a href="#" data-act="usekey" style="color:var(--lgold)">Forgot password? Use recovery key</a></p>
   <p class="mut" style="text-align:center"><a href="#" data-act="google" style="color:var(--lgold)">Sign in with Google instead</a> · <a href="#" data-act="about" style="color:var(--lgold)">About</a></p></div></div>`;
 }
+const CATICON = { 'Cash and bank': '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>', 'Deposits': '<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/>', 'Retirement': '<path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v6a2 2 0 0 0 4 0"/>', 'Equity': '<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>', 'Mutual funds and ETFs': '<path d="M5 20V11M11 20V4M17 20v-6M3 20h18"/>', 'Bonds and fixed income': '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>', 'Gold and precious metals': '<path d="M3 18l3-8h12l3 8z"/><path d="M8 10l2-5h4l2 5"/>', 'Gems and jewellery (non-metal)': '<path d="M6 3h12l3 6-9 12L3 9z"/><path d="M3 9h18"/>', 'Real estate': '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', 'Insurance with cash value': '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>', 'Business and receivables': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>', 'Vehicles': '<path d="M5 16v-5l2-5h10l2 5v5"/><circle cx="8" cy="16" r="1.5"/><circle cx="16" cy="16" r="1.5"/><path d="M5 11h14"/>', 'Alternatives and collectibles': '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 9.5h4.5a2 2 0 0 1 0 4H9"/>', 'Personal property': '<rect x="4" y="9" width="16" height="10" rx="2"/><path d="M8 9V6h8v3"/>',
+  'Home and property loans': '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-6h6v6"/>', 'Vehicle loans': '<path d="M5 16v-5l2-5h10l2 5v5"/><circle cx="8" cy="16" r="1.5"/><circle cx="16" cy="16" r="1.5"/>', 'Personal and consumer credit': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>', 'Education loans': '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/>', 'Secured against assets': '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', 'Business borrowing': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>', 'Personal dues and other': '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>' };
+const catIcon = (cat, cls = '') => `<span class="ti ${cls}" aria-hidden="true">${CATICON[cat] ? `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${CATICON[cat]}</svg>` : esc(cat[0])}</span>`;
 const ICONS = {
-  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', versions: '<path d="M4 7h16M4 12h16M4 17h10"/>', add: '<path d="M12 5v14M5 12h14"/>',
-  rates: '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>' };
-const NAV = [['home', 'Home'], ['versions', 'Versions'], ['add', 'Add item'], ['rates', 'Rates'], ['settings', 'Settings']];
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', versions: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', add: '<path d="M12 5v14M5 12h14"/>',
+  rates: '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>', settings: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>' };
+const NAV = [['home', 'Home'], ['versions', 'History'], ['add', 'Update'], ['settings', 'More']];
 const initial = () => (Cloud.user?.email || 'D')[0].toUpperCase();
 function syncBanner() { return Cloud.active && /^Not synced/.test(Cloud.status) ? `<div class="banner" id="syncbanner"><span class="sp">${esc(Cloud.status)}. Your latest changes are not saved to the cloud yet.</span><button class="btn gold" data-act="syncnow">Retry</button></div>` : ''; }
 function shell(body) {
-  const cur = route === 'edit' || route === 'compare' ? 'versions' : route.startsWith('set-') ? 'settings' : route;
+  const cur = route === 'edit' || route === 'compare' ? 'versions' : route.startsWith('set-') || route === 'rates' ? 'settings' : route;
   const user = Cloud.active ? `<div class="usr"><span class="av">${esc(initial())}</span><span><b>${esc((Cloud.user.email || '').split('@')[0])}</b><small>Signed in with Google</small></span></div>` : `<div class="usr"><span class="av">D</span><span><b>Device-only</b><small>Encrypted on this device</small></span></div>`;
-  return `<div class="shell ${S.settings.blur ? 'blur' : ''} ${route === 'edit' ? 'editing' : ''} ${route === 'compare' || route.startsWith('set-') ? 'narrow' : ''}"><nav class="nav" aria-label="Main"><div class="brand">${logo}<span><b>Worthy</b><small>Know Your Worth. Make It Worthy.</small></span></div>${NAV.map(([k, l]) => `<button data-act="nav" data-k="${k}" class="${k === 'add' ? 'add' : cur === k ? 'on' : ''}" aria-label="${l}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k === 'add' ? 2.4 : 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg><span class="lb">${l}</span></button>`).join('')}<span class="sp"></span>${user}</nav><main class="main">${syncBanner()}${body}</main></div>`;
+  return `<div class="shell ${S.settings.blur ? 'blur' : ''} ${route === 'edit' ? 'editing' : ''} ${route === 'compare' || route === 'rates' || route.startsWith('set-') ? 'narrow' : ''}"><nav class="nav" aria-label="Main"><div class="brand">${logo}<span><b>Worthy</b><small>Know Your Worth. Make It Worthy.</small></span></div>${NAV.map(([k, l]) => `<button data-act="nav" data-k="${k}" class="${k === 'add' ? 'add' : cur === k ? 'on' : ''}" aria-label="${l}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k === 'add' ? 2.4 : 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg><span class="lb">${l}</span></button>`).join('')}<span class="sp"></span>${user}</nav><main class="main">${syncBanner()}${body}</main></div>`;
 }
 function ratesStrip() {
   const r = S.rates;
@@ -150,58 +165,83 @@ function backupNote() {
   if (lb && days < 30) return '';
   return `<a href="#" data-act="backup" class="warnbar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7C2D12" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="sp">Device-only · ${lb ? 'last backup ' + days + ' days ago' : 'no backup yet'}</span><b>Back up</b></a>`;
 }
+const liqMap = cur => { const m = {}; cur.items.filter(i => i.kind === 'asset' && (i.cat !== 'Personal property' || S.settings.showPersonal)).forEach(i => m[i.liq] = (m[i.liq] || 0) + itemValue(i, cur.rates)); return m; };
+function allocCard(cur) {
+  let rows;
+  if (allocView === 'liq') { const m = liqMap(cur); rows = LIQ.map(l => ({ name: l, v: m[l] || 0 })); }
+  else rows = Object.entries(byCategory(cur.items, cur.rates, opts())).filter(([k]) => k.startsWith('asset')).map(([k, v]) => ({ name: k.split('|')[1], v }));
+  rows = rows.filter(r => r.v > 0).sort((a, b) => b.v - a.v);
+  if (rows.length > 6) { const rest = rows.slice(5).reduce((a, r) => a + r.v, 0); rows = [...rows.slice(0, 5), { name: 'Other', v: rest }]; }
+  const total = rows.reduce((a, r) => a + r.v, 0) || 1;
+  return `<section class="card"><div class="row"><h3 class="sp">Where it sits</h3><div class="seg"><button class="${allocView === 'cat' ? 'on' : ''}" data-act="allocview" data-k="cat">Category</button><button class="${allocView === 'liq' ? 'on' : ''}" data-act="allocview" data-k="liq">Liquidity</button></div></div>
+  ${rows.length ? `<div class="stack" role="img" aria-label="Allocation">${rows.map((r, i) => `<s style="width:${r.v / total * 100}%;background:${COLORS[i % COLORS.length]}"></s>`).join('')}</div>
+  <div class="alloc">${rows.map((r, i) => `<div class="ar"><i style="background:${COLORS[i % COLORS.length]}"></i><span class="sp">${esc(r.name)}</span><span class="num mut">${money(r.v, 1)}</span><b class="num">${Math.round(r.v / total * 100)}%</b></div>`).join('')}</div>` : '<p class="mut">No assets yet.</p>'}</section>`;
+}
+function draftBar() {
+  const d = S.versions.filter(v => v.status === 'draft').sort((a, b) => (b.modifiedAt || '').localeCompare(a.modifiedAt || ''))[0];
+  return d ? `<a href="#" class="warnbar draftbar" data-act="openver" data-id="${d.id}"><span class="sp">Draft in progress: <b>${esc(d.name)}</b></span><b>Continue ›</b></a>` : '';
+}
 function home() {
   const sv = saved(), cur = latest();
-  if (!cur) return shell(`${topHeader(null)}${backupNote()}<div class="card" style="text-align:center;padding:32px"><h2>Your first version</h2><p class="mut">Enter what you own and owe, then save it as a named, dated version.</p><button class="btn" data-act="newver">Start your first version</button> <button class="btn ghost" data-act="ximport">Import from Excel</button><p class="mut" style="margin:14px 0 0"><a href="#" data-act="xltemplate">Download the Excel template</a> to fill in offline.</p></div>${ratesStrip()}`);
+  if (!cur) return shell(`${topHeader(null)}${backupNote()}${draftBar()}${onboard()}${ratesStrip()}`);
   const prev = sv[sv.indexOf(cur) - 1], t = tot(cur);
-  const cats = byCategory(cur.items, cur.rates, opts());
-  const rows = (kind) => Object.entries(cats).filter(([k]) => k.startsWith(kind)).map(([k, v]) => ({ name: k.split('|')[1], v })).sort((a, b) => b.v - a.v);
-  const liq = {}; cur.items.filter(i => i.kind === 'asset' && (i.cat !== 'Personal property' || S.settings.showPersonal)).forEach(i => liq[i.liq] = (liq[i.liq] || 0) + itemValue(i, cur.rates));
-  const ratio = t.assets ? Math.round(t.liabilities / t.assets * 100) : 0;
-  let movers = '';
-  if (prev) {
-    const a = byCategory(cur.items, cur.rates, opts()), b = byCategory(prev.items, prev.rates, opts());
-    const m = [...new Set([...Object.keys(a), ...Object.keys(b)])].map(k => ({ k, d: (a[k] || 0) * (k.startsWith('liab') ? -1 : 1) - (b[k] || 0) * (k.startsWith('liab') ? -1 : 1) })).filter(x => x.d).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, 4);
-    movers = `<div class="card"><h3>Top movers vs ${esc(prev.name)}</h3>${m.map(x => `<div class="li" style="cursor:default"><span class="sp">${esc(x.k.split('|')[1])}</span><span class="amt ${x.d >= 0 ? 'a' : 'l'}">${x.d >= 0 ? '+' : '-'}${money(Math.abs(x.d), 1)}</span></div>`).join('') || '<p class="mut">No change.</p>'}</div>`;
-  }
-  const ar = rows('asset'), atot = ar.reduce((x, r) => x + r.v, 0) || 1, nA = cur.items.filter(i => i.kind === 'asset').length, nL = cur.items.length - nA;
-  return shell(`${topHeader(cur)}${backupNote()}
-  <section class="hero"><span class="lbl">Net worth</span><div class="big num">${money(t.net, 1)}</div><span class="exact num">${money(t.net)}</span><div class="pillrow">${delta(cur, prev) || '<span class="mut" style="color:#CFE3D8">First version</span>'}</div></section>
-  <div class="two2"><div class="stat"><span>Assets</span><b class="num a">${money(t.assets, 1)}</b><small>${plural(nA, 'item', 'items')}</small></div><div class="stat"><span>Liabilities</span><b class="num l">${money(t.liabilities, 1)}</b><small>${plural(nL, 'liability', 'liabilities')}</small></div></div>
-  <div class="two2"><button class="btn ghost" data-act="editlatest" data-id="${cur.id}">Edit version</button><button class="btn" data-act="newver">+ New version</button></div>
-  <div class="grid two"><section class="card"><h3>Net worth across versions</h3><br>${trend(sv)}</section>
-  <section class="card"><h3>Assets by category</h3><div class="bars">${ar.map(r => `<div><div class="bl"><span>${esc(r.name)}</span><span class="num mut">${money(r.v, 1)} · ${Math.round(r.v / atot * 100)}%</span></div><div class="bt"><i style="width:${Math.max(2, r.v / atot * 100)}%"></i></div></div>`).join('') || '<p class="mut">No assets yet.</p>'}</div></section></div>
-  <div class="grid two"><section class="card"><h3>By liquidity</h3><br>${donut(LIQ.map(l => ({ name: l, v: liq[l] || 0 })))}<p class="mut" style="margin-bottom:0">Debt/asset ${ratio}% · Liquid assets ${money(liq.Liquid || 0, 1)}</p></section>${movers}</div>${ratesStrip()}`);
+  const nA = cur.items.filter(i => i.kind === 'asset').length, nL = cur.items.length - nA, ratio = t.assets ? Math.round(t.liabilities / t.assets * 100) : 0;
+  return shell(`${topHeader(cur)}${backupNote()}${draftBar()}
+  <section class="hero"><div class="row" style="align-items:flex-end"><div class="sp"><span class="lbl">Net worth</span><div class="big num">${money(t.net, 1)}</div><span class="exact num">${money(t.net)}</span></div>${spark(sv)}</div><div class="pillrow">${delta(cur, prev) || '<span style="color:#CFE3D8;font-size:13px">First version</span>'}</div></section>
+  <div class="two2"><div class="stat"><span>Assets</span><b class="num a">${money(t.assets, 1)}</b><small>${plural(nA, 'item', 'items')}</small></div><div class="stat"><span>Liabilities</span><b class="num l">${money(t.liabilities, 1)}</b><small>${plural(nL, 'liability', 'liabilities')} · debt/asset ${ratio}%</small></div></div>
+  <button class="btn block" data-act="updnow">Update numbers</button>
+  ${ratesStrip()}
+  <div class="grid two">${allocCard(cur)}<section class="card"><h3>Net worth across versions</h3><br>${trend(sv)}</section></div>`);
+}
+function moversCard(cur, prev, n = 3) {
+  const a = byCategory(cur.items, cur.rates, opts()), b = byCategory(prev.items, prev.rates, opts());
+  const m = [...new Set([...Object.keys(a), ...Object.keys(b)])].map(k => ({ k, d: ((a[k] || 0) - (b[k] || 0)) * (k.startsWith('liab') ? -1 : 1) })).filter(x => x.d).sort((x, y) => Math.abs(y.d) - Math.abs(x.d)).slice(0, n);
+  return `<section class="card"><h3>What changed since ${esc(prev.name)}</h3>${m.map(x => `<div class="li" style="cursor:default"><span class="sp">${esc(x.k.split('|')[1])}</span><span class="amt ${x.d >= 0 ? 'a' : 'l'}">${x.d >= 0 ? '+' : '−'}${money(Math.abs(x.d), 1)}</span></div>`).join('') || '<p class="mut" style="margin:8px 0 0">No change.</p>'}</section>`;
 }
 function versions() {
-  const all = [...S.versions].sort((a, b) => b.asOf.localeCompare(a.asOf));
   const sv = saved(), lat = latest();
+  const all = [...S.versions].sort((a, b) => (a.status === 'draft') - (b.status === 'draft') ? (b.status === 'draft') - (a.status === 'draft') : b.asOf.localeCompare(a.asOf));
   const card = v => { const t = tot(v), p = sv[sv.indexOf(v) - 1], dr = v.status === 'draft';
-    return `<div class="vc ${dr ? 'draft' : ''}" data-act="openver" data-id="${v.id}"><div class="row"><b class="sp">${esc(v.name)}</b>${dr ? '<span class="chip warn">Draft</span>' : lat && lat.id === v.id ? '<span class="chip">Latest</span>' : ''}${S.pinned === v.id ? '<span class="chip">Pinned</span>' : ''}<button class="ib" data-act="vact" data-id="${v.id}" data-k="rename" aria-label="Rename" title="Rename">✎</button><button class="ib" data-act="vmenu" data-id="${v.id}" aria-label="More">⋯</button></div>
-    <div class="mut">As of ${dt(v.asOf)} · ${v.items.length} items${dr ? ' · not in trends' : ''}</div><div class="row" style="align-items:baseline"><b class="num sp" style="font-size:20px">${money(t.net, 1)}</b>${!dr && p ? `<span class="num ${tot(v).net >= tot(p).net ? 'up' : 'dn'}" style="font-size:13px;font-weight:600">${delta(v, p).replace(/<[^>]+>/g, '')}</span>` : ''}</div></div>`; };
-  return shell(`<div class="topbar"><h1>Versions</h1><span class="sp"></span><button class="btn" data-act="newver">+ New</button></div>
-  <p class="mut" style="margin-top:0">Sorted by as-of date. Tap one to open it. Use ✎ to rename.</p>
-  ${all.length ? '' : '<div class="card mut">No versions yet.</div>'}
-  <div class="vlist">${all.map(card).join('')}</div>
-  ${sv.length >= 2 ? '<button class="btn sec" style="margin-top:12px" data-act="comparepick">Compare two versions</button>' : ''}`);
+    return `<div class="tli"><i class="dot ${dr ? 'draft' : lat && lat.id === v.id ? 'now' : ''}"></i><div class="vc ${dr ? 'draft' : ''}" data-act="openver" data-id="${v.id}"><div class="row"><b class="sp">${esc(v.name)}</b>${dr ? '<span class="chip warn">Draft</span>' : lat && lat.id === v.id ? '<span class="chip">Latest</span>' : ''}${S.pinned === v.id ? '<span class="chip">Pinned</span>' : ''}<button class="ib" data-act="vact" data-id="${v.id}" data-k="rename" aria-label="Rename" title="Rename">✎</button><button class="ib" data-act="vmenu" data-id="${v.id}" aria-label="More">⋯</button></div>
+    <div class="mut">As of ${dt(v.asOf)} · ${v.items.length} items${dr ? ' · not in trends. Tap to continue' : ''}</div><div class="row" style="align-items:baseline"><b class="num sp" style="font-size:20px">${money(t.net, 1)}</b>${!dr && p ? `<span class="num ${tot(v).net >= tot(p).net ? 'up' : 'dn'}" style="font-size:13px;font-weight:600">${delta(v, p).replace(/<[^>]+>/g, '')}</span>` : ''}</div></div></div>`; };
+  const prev = lat && sv[sv.indexOf(lat) - 1];
+  return shell(`<div class="topbar"><h1>History</h1><span class="sp"></span>${sv.length >= 2 ? '<button class="btn ghost" data-act="comparepick">Compare</button>' : ''}<button class="btn" data-act="newver">+ New</button></div>
+  ${sv.length >= 2 ? `<div class="grid two"><section class="card"><h3>Net worth across versions</h3><br>${trend(sv)}</section>${prev ? moversCard(lat, prev) : ''}</div>` : ''}
+  ${all.length ? '' : '<div class="card mut">No versions yet. Tap + New, or use Update on the bottom bar.</div>'}
+  <div class="tline">${all.map(card).join('')}</div>`);
+}
+function itemRow(i) {
+  const sp = spec(i.kind, i.cat, i.sub), m = i.method || sp?.method, liab = i.kind === 'liability', cur = i.cur && i.cur !== 'INR' ? i.cur : '₹';
+  const val = `<small class="num" data-iv="${i.id}">${liab ? '-' : ''}${money(itemValue(i, W.rates))}</small>`;
+  const inp = (f, v, unit, w = '') => `<label class="inw ${w}"><span>${unit}</span><input inputmode="decimal" data-in="${f}" data-iid="${i.id}" value="${v === 0 || v === '' || v == null ? '' : v}" placeholder="0" aria-label="${esc(i.name || i.sub)} ${f}"></label>`;
+  const name = `<span class="sp" data-act="edititem" data-id="${i.id}"><b>${esc(i.name || i.sub)}</b><small>${esc(i.owner)}${(i.name || i.sub) === i.sub ? '' : ' · ' + esc(i.sub)}${i.cur && i.cur !== 'INR' ? ' · ' + esc(i.cur) : ''}</small></span>`;
+  if (m === 'units') return `<div class="gi wrapit">${name}<div class="uin">${inp('units', i.units, 'Units', 'sm')}<span aria-hidden="true">×</span>${inp('price', (i.price || 0) / 100, cur, 'sm')}</div>${val}</div>`;
+  if (m === 'metal') return `<div class="gi">${name}<div class="inc">${inp('grams', i.grams, 'g')}${val}</div></div>`;
+  return `<div class="gi">${name}<div class="inc">${inp('amount', (i.amount || 0) / 100, cur)}${i.cur && i.cur !== 'INR' ? val : ''}</div></div>`;
 }
 function editor() {
   const t = totals(W.items, W.rates, opts());
   const of = W.ownerFilter || 'All';
   const items = W.items.filter(i => of === 'All' || i.owner === of);
   const groups = {}; items.forEach(i => (groups[i.kind + '|' + i.cat] ||= []).push(i));
-  const grp = ([k, its]) => `<section class="gc"><div class="gh"><span class="sp"><b>${esc(k.split('|')[1])}</b><small>${its.length} item${its.length > 1 ? 's' : ''}</small></span><b class="num ${k.startsWith('liab') ? 'l' : ''}">${money(its.reduce((a, i) => a + itemValue(i, W.rates), 0), 1)}</b></div>${its.map(i => `<div class="gi" data-act="edititem" data-id="${i.id}"><span class="sp"><b>${esc(i.name || i.sub)}</b><small>${esc(i.owner)} · ${esc(i.sub)}${i.cur && i.cur !== 'INR' ? ' · ' + esc(i.cur) : ''}</small></span><span class="num ${i.kind === 'asset' ? '' : 'l'}">${i.kind === 'liability' ? '-' : ''}${money(itemValue(i, W.rates))}</span></div>`).join('')}</section>`;
+  const grp = ([k, its]) => { const [kind, cat] = k.split('|'); return `<section class="gc"><div class="gh">${catIcon(cat, 'sm')}<span class="sp"><b>${esc(cat)}</b><small>${plural(its.length, 'item', 'items')}</small></span><b class="num ${kind === 'liability' ? 'l' : ''}" data-gt="${esc(k)}">${money(its.reduce((a, i) => a + itemValue(i, W.rates), 0), 1)}</b></div>${its.map(itemRow).join('')}<button class="addrow" data-act="additem" data-kind="${kind}" data-cat="${esc(cat)}">+ Add to ${esc(cat)}</button></section>`; };
   const A = Object.entries(groups).filter(([k]) => k.startsWith('asset')), L = Object.entries(groups).filter(([k]) => k.startsWith('liab'));
   return shell(`<div class="edhead"><div class="row"><button class="ib big" data-act="closeedit" aria-label="Back">←</button><div class="sp"><div class="mut" style="font-size:11px">Editing · as of ${dt(W.asOf)}</div><b class="vname">${esc(W.name || 'New version')}</b></div></div>
-  <div class="sum3"><span>Assets<b class="num">${money(t.assets, 1)}</b></span><span>Liabilities<b class="num">${money(t.liabilities, 1)}</b></span><span>Net worth<b class="num gold">${money(t.net, 1)}</b></span></div>
+  <div class="sum3"><span>Assets<b class="num" id="sa">${money(t.assets, 1)}</b></span><span>Liabilities<b class="num" id="sl">${money(t.liabilities, 1)}</b></span><span>Net worth<b class="num gold" id="sn">${money(t.net, 1)}</b></span></div>
   <div class="chips">${['All', ...OWNERS].map(o => `<button class="oc ${of === o ? 'on' : ''}" data-act="ownerf" data-k="${o}">${o === 'All' ? 'All owners' : o}</button>`).join('')}</div></div>
+  <p class="mut hint" style="margin:0 4px">Type new amounts right here. Tap a name for more details.</p>
   ${W.items.length ? '' : '<div class="card mut">No items yet. Tap + Add item.</div>'}
   ${A.length ? '<h2 class="sec a">Assets</h2>' : ''}${A.map(grp).join('')}${L.length ? '<h2 class="sec l">Liabilities</h2>' : ''}${L.map(grp).join('')}
   <div class="bottombar"><button class="btn ghost" data-act="additem">+ Add item</button><button class="btn" data-act="savedlg">Save</button></div>`);
 }
+function refreshTotals() {
+  const t = totals(W.items, W.rates, opts()); $('#sa').textContent = money(t.assets, 1); $('#sl').textContent = money(t.liabilities, 1); $('#sn').textContent = money(t.net, 1);
+  document.querySelectorAll('[data-gt]').forEach(e => { const [kind, cat] = e.dataset.gt.split('|'); e.textContent = money(W.items.filter(i => i.kind === kind && i.cat === cat).reduce((a, i) => a + itemValue(i, W.rates), 0), 1); });
+  document.querySelectorAll('[data-iv]').forEach(e => { const i = W.items.find(x => x.id === e.dataset.iv); if (i) e.textContent = (i.kind === 'liability' ? '-' : '') + money(itemValue(i, W.rates)); });
+}
 function rates() {
   const r = S.rates, row = (lbl, key, val, unit) => `<div class="row" style="margin-top:8px"><span class="sp">${lbl}</span><input style="width:130px" inputmode="decimal" data-rate="${key}" value="${val.toFixed(2)}"><span class="mut">${unit}</span></div>`;
-  return shell(`<div class="topbar"><h1>Rates</h1><span class="sp"></span><button class="btn" data-act="refresh">Fetch live rates</button></div>
+  return shell(`<div class="topbar"><button class="ib big" data-act="nav" data-k="settings" aria-label="Back">←</button><h1 class="sp">Rates</h1><button class="btn" data-act="refresh">Fetch live rates</button></div>
   <div class="card"><p class="mut">Source: ${esc(r.source)}${r.fetchedAt ? ' · fetched ' + new Date(r.fetchedAt).toLocaleString() : ''} ${stale(r) ? '<span class="chip warn">stale</span>' : ''}</p>
   <p class="mut">Live rates are off until you tap “Fetch live rates”; nothing is fetched automatically. Only metals and currency use them. Saving a version freezes the rates it used. Edit a value below to override it manually.</p></div>
   <div class="card"><h3>Precious metals (INR per gram)</h3>${row('Gold 24K', 'm:gold', metalRate(r, 'gold'), '₹/g')}${row('Silver 999', 'm:silver', metalRate(r, 'silver'), '₹/g')}${row('Platinum', 'm:platinum', metalRate(r, 'platinum'), '₹/g')}
@@ -213,8 +253,8 @@ const srow = (k, t, sub, act = 'nav') => `<button class="srow" data-act="${act}"
 const subTop = t => `<div class="topbar"><button class="ib big" data-act="nav" data-k="settings" aria-label="Back">←</button><h1>${t}</h1></div>`;
 function settings() {
   const s = S.settings, due = !Cloud.active && (!s.lastBackup || Date.now() - new Date(s.lastBackup) > 30 * 864e5);
-  return shell(`<h1 class="topbar">Settings</h1>
-  <div class="slist">${srow('set-display', 'Display', (s.fmt === 'in' ? 'Indian' : 'International') + ' numbers' + (s.blur ? ' · amounts hidden' : ''))}
+  return shell(`<h1 class="topbar">More</h1>
+  <div class="slist">${srow('rates', 'Rates', S.rates.fetchedAt ? 'Gold, silver, currency · updated ' + new Date(S.rates.fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'Manual values. Fetch live rates when you want')}${srow('set-display', 'Display', (s.fmt === 'in' ? 'Indian' : 'International') + ' numbers · ' + ({ light: 'light', dark: 'dark' }[s.theme] || 'auto theme') + (s.blur ? ' · amounts hidden' : ''))}
   ${srow('set-cats', 'Categories', 'Choose what shows when you add an item')}
   ${srow('set-data', 'Excel import and export', 'Template, import, export a version')}
   ${Cloud.active ? srow('set-sync', 'Google sync and security', esc(Cloud.status || 'Synced')) : srow('set-security', 'Security and backup', due ? 'Backup due' : 'Encrypted on this device') + srow('set-sync', 'Google sync', 'Sync across devices')}
@@ -222,7 +262,7 @@ function settings() {
 }
 function setDisplay() {
   const s = S.settings;
-  return shell(`${subTop('Display')}<div class="card"><label style="margin-top:0">Number format</label><select data-set="fmt"><option value="in" ${s.fmt === 'in' ? 'selected' : ''}>Indian (lakh, crore)</option><option value="intl" ${s.fmt === 'intl' ? 'selected' : ''}>International (million)</option></select>
+  return shell(`${subTop('Display')}<div class="card"><label style="margin-top:0">Appearance</label><select data-set="theme"><option value="auto" ${(s.theme || 'auto') === 'auto' ? 'selected' : ''}>Match my device</option><option value="light" ${s.theme === 'light' ? 'selected' : ''}>Light</option><option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Dark</option></select><label>Number format</label><select data-set="fmt"><option value="in" ${s.fmt === 'in' ? 'selected' : ''}>Indian (lakh, crore)</option><option value="intl" ${s.fmt === 'intl' ? 'selected' : ''}>International (million)</option></select>
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="blur" ${s.blur ? 'checked' : ''}> Hide amounts on screen (privacy blur)</label>
   <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="showPersonal" ${s.showPersonal ? 'checked' : ''}> Count personal property (furniture, electronics) in net worth</label></div>`);
 }
@@ -278,7 +318,7 @@ function itemPick() {
     return hits.length ? `<div class="pickrows">${hits.slice(0, 30).map(h => `<button class="pickrow" data-act="pickboth" data-cat="${esc(h.cat)}" data-sub="${esc(h.sub)}"><b>${esc(h.sub)}</b><small>${esc(h.cat)}</small></button>`).join('')}</div>` : `<p class="mut">Nothing matches “${esc(F.q)}”. Try a category below.</p><div class="tiles">${cats.map(tile).join('')}</div>`;
   }
   return `<div class="tiles">${cats.map(tile).join('')}</div>`;
-  function tile(c) { return `<button class="tile" data-act="pickcat" data-cat="${esc(c.cat)}"><span class="ti" aria-hidden="true">${esc(c.cat[0])}</span><b>${esc(c.cat)}</b><small>${c.subs.length} types</small></button>`; }
+  function tile(c) { return `<button class="tile" data-act="pickcat" data-cat="${esc(c.cat)}">${catIcon(c.cat)}<b>${esc(c.cat)}</b><small>${c.subs.length} types</small></button>`; }
 }
 function itemSheet() {
   const liab = F.kind === 'liability';
@@ -341,6 +381,7 @@ function saveSheet() {
   <div class="altrow">${alts.map(([k, l]) => `<button class="lnkbtn" data-act="sdmode" data-k="${k}">${l}</button>`).join('')}<button class="lnkbtn" data-act="closesheet">Keep editing</button></div>`;
 }
 async function doSave() {
+  W.items = W.items.filter(i => !(i.starter && itemValue(i, W.rates) === 0)).map(({ starter, ...i }) => i);
   const base = W.baseId && S.versions.find(v => v.id === W.baseId), now = new Date().toISOString();
   if (SD.mode === 'over') {
     base.history = [...(base.history || []), { at: now, copy: JSON.parse(JSON.stringify({ name: base.name, asOf: base.asOf, items: base.items, rates: base.rates })) }].slice(-5);
@@ -358,16 +399,17 @@ async function doSave() {
   }
   await persist(); sheet(''); W = null; go(SD.mode === 'draft' ? 'versions' : 'home');
 }
-const dirty = () => { const b = W.baseId && S.versions.find(v => v.id === W.baseId); return b ? JSON.stringify(b.items) !== JSON.stringify(W.items) : W.items.length > 0; };
+const dirty = () => JSON.stringify(W.items) !== W.orig;
 function startEdit(v, copyFrom) {
   const src = v || copyFrom;
   W = { baseId: v?.id || null, name: v ? v.name : '', asOf: v ? v.asOf : today(), items: src ? JSON.parse(JSON.stringify(src.items)).map(i => v ? i : { ...i, id: uid() }) : [], rates: src && v ? JSON.parse(JSON.stringify(src.rates)) : JSON.parse(JSON.stringify(S.rates)) };
+  W.orig = JSON.stringify(W.items);
   go('edit');
 }
 
 /* ---------------- Render + events ---------------- */
 function render() {
-  const app = $('#app');
+  const app = $('#app'); document.documentElement.dataset.theme = S?.settings.theme || 'auto';
   if (!S && !['setpw', 'reckey', 'cloudsetup', 'cloudlock', 'welcome', 'lock'].includes(route)) route = 'welcome';
   app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, versions, edit: editor, rates, settings, 'set-display': setDisplay, 'set-cats': setCats, 'set-data': setData, 'set-security': setSecurity, 'set-sync': setSync, compare: () => compare(W?.a, W?.b) }[route] || home)();
   if (route === 'compare') { /* uses W as scratch */ }
@@ -443,7 +485,12 @@ document.addEventListener('click', async e => {
       case 'unlockkey': await doUnlock(true); break;
       case 'restore': pick(t => { restoreText = t; promptSheet('Restore backup', 'Backup password', 'Restore', 'dorestore'); }); break;
       case 'dorestore': try { S = await Vault.restoreBackup(restoreText, $('#pw').value, false); S.rates ||= DEFAULT_RATES(); sheet(''); unlockedAt = Date.now(); go('home'); } catch { $('#err').textContent = 'Wrong password or invalid backup.'; } break;
-      case 'nav': { const k = el.dataset.k; if (k === 'add') { if (route !== 'edit') { const l = latest(); return startEdit(null, l), openItem(); } return openItem(); } go(k); break; }
+      case 'nav': { const k = el.dataset.k; if (k === 'add') { if (route === 'edit') return openItem(); const l = latest(); startEdit(null, l); if (!l) openItem(); return; } go(k); break; }
+      case 'starter': { const n = el.dataset.k; picked.has(n) ? picked.delete(n) : picked.add(n); render(); break; }
+      case 'startgo': { startEdit(null, null); W.items = STARTERS.filter(([n]) => picked.has(n)).map(([, k, c, sub, nm]) => mkItem(k, c, sub, undefined, { starter: true })); W.name = ''; render(); break; }
+      case 'sample': { startEdit(null, null); W.items = [mkItem('asset', 'Cash and bank', 'Savings account', 'HDFC savings', { amount: 42000000 }), mkItem('asset', 'Deposits', 'Bank fixed deposit', 'SBI FD', { amount: 80000000 }), mkItem('asset', 'Retirement', 'EPF', 'EPF', { amount: 125000000 }), mkItem('asset', 'Real estate', 'Primary home', 'Flat', { amount: 950000000 }), mkItem('liability', 'Home and property loans', 'Home loan', 'Home loan', { amount: 420000000 })]; render(); toast('Sample data. Leave without saving to discard it.'); break; }
+      case 'allocview': allocView = el.dataset.k; render(); break;
+      case 'updnow': { const l = latest(); startEdit(null, l); if (!l) openItem(); break; }
       case 'newver': {
         const l = latest(); if (!l) return startEdit(null, null);
         sheet(`<div class="row"><h2 class="sp">New version</h2><button class="btn ghost" data-act="closesheet">✕</button></div><button class="btn block" data-act="copynew">Copy “${esc(l.name)}” and edit changes</button><br><button class="btn sec block" data-act="blanknew">Start blank</button><br><br><button class="btn ghost block" data-act="ximport">Import from Excel</button>`); break;
@@ -453,11 +500,12 @@ document.addEventListener('click', async e => {
       case 'openver': { if (e.target.closest('[data-act=vmenu]')) break; startEdit(S.versions.find(v => v.id === id)); break; }
       case 'vmenu': { e.stopPropagation(); const v = S.versions.find(x => x.id === id);
         sheet(`<div class="row"><h2 class="sp">${esc(v.name)}</h2><button class="btn ghost" data-act="closesheet">✕</button></div>
-        <button class="btn sec block" data-act="vact" data-id="${id}" data-k="rename">Rename / change date</button><br><br><button class="btn sec block" data-act="vact" data-id="${id}" data-k="dup">Duplicate</button><br><br>
+        <button class="btn sec block" data-act="vact" data-id="${id}" data-k="rename">Rename / change date</button><br><br>${v.status === 'saved' && saved().indexOf(v) > 0 ? `<button class="btn sec block" data-act="vact" data-id="${id}" data-k="cmpprev">Compare with previous</button><br><br>` : ''}<button class="btn sec block" data-act="vact" data-id="${id}" data-k="dup">Duplicate</button><br><br>
         ${v.status === 'saved' ? `<button class="btn sec block" data-act="vact" data-id="${id}" data-k="pin">${S.pinned === id ? 'Unpin from dashboard' : 'Pin to dashboard'}</button><br><br>` : ''}
         ${v.history?.length ? `<button class="btn sec block" data-act="vact" data-id="${id}" data-k="undo">Undo last overwrite (${v.history.length} kept)</button><br><br>` : ''}
         <button class="btn sec block" data-act="vact" data-id="${id}" data-k="xlsx">Export to Excel</button><br><br><button class="btn warn block" data-act="vact" data-id="${id}" data-k="del">Delete</button>`); break; }
       case 'vact': { const v = S.versions.find(x => x.id === id), k = el.dataset.k;
+        if (k === 'cmpprev') { const sv = saved(), i = sv.indexOf(v); W = { a: sv[i - 1].id, b: v.id }; sheet(''); go('compare'); break; }
         if (k === 'xlsx') { downloadBlob('Worthy-' + fileSafe(v.name) + '.xlsx', await exportVersion(v)); sheet(''); break; }
         if (k === 'rename') { sheet(`<h2>Rename</h2><label>Name</label><input data-rn="name" value="${esc(v.name)}"><label>As-of date</label><input type="date" data-rn="asOf" value="${esc(v.asOf)}"><button class="btn block" style="margin-top:14px" data-act="dorename" data-id="${id}">Save</button>`); break; }
         if (k === 'dup') { let n = v.name + ' copy', i = 2; while (S.versions.some(x => x.name === n)) n = v.name + ' copy ' + i++; S.versions.push({ ...JSON.parse(JSON.stringify(v)), id: uid(), name: n, history: [], capturedAt: new Date().toISOString(), modifiedAt: new Date().toISOString() }); toast('Duplicated'); }
@@ -469,7 +517,7 @@ document.addEventListener('click', async e => {
       case 'comparepick': W = null; go('compare'); break;
       case 'cmpswap': { const a = $('[data-cmp=a]').value, b = $('[data-cmp=b]').value; W = { ...(W || {}), a: b, b: a }; render(); break; }
       case 'cmpall': W = { ...(W || {}), a: $('[data-cmp=a]').value, b: $('[data-cmp=b]').value, showAll: !W?.showAll }; render(); break;
-      case 'additem': openItem(); break;
+      case 'additem': openItem(); if (el.dataset.cat) { F.kind = el.dataset.kind; F.cat = el.dataset.cat; refreshItemSheet(); } break;
       case 'edititem': openItem(W.items.find(i => i.id === id)); break;
       case 'kind': F = { kind: el.dataset.k, owner: 'Self', share: 100, cur: 'INR' }; refreshItemSheet(); break;
       case 'pickcat': F.cat = el.dataset.cat; F.sub = ''; refreshItemSheet(); break;
@@ -515,6 +563,7 @@ document.addEventListener('input', e => {
   if (t.id === 'pw1') $('#meter').style.width = pwScore(t.value) * 25 + '%', $('#meter').style.background = ['#B45309', '#B45309', '#E3B450', '#4FA37C', '#7fe0b0'][pwScore(t.value)];
   if ('q' in t.dataset && F) { F.q = t.value; $('#qres').innerHTML = itemPick(); return; }
   if (t.dataset.f && F) { F[t.dataset.f] = t.value; const k = t.dataset.f; if (['cat', 'sub', 'cur', 'purity', 'liq', 'owner'].includes(k)) { if (k === 'cat') { F.sub = ''; } if (k === 'sub') { const s = spec(F.kind, F.cat, F.sub); F.liq = s?.liq; } refreshItemSheet(); } else if ($('#prev')) $('#prev').textContent = (F.kind === 'liability' ? '-' : '') + fmt(itemValue(compileItem(), W.rates)); }
+  if (t.dataset.in && W) { const it = W.items.find(i => i.id === t.dataset.iid), f = t.dataset.in; if (it) { it[f] = (f === 'amount' || f === 'price') ? toMinor(t.value) : (parseFloat(t.value) || 0); refreshTotals(); } return; }
   if (t.dataset.w && W) W[t.dataset.w] = t.value;
   if (t.dataset.imp && IMP) IMP[t.dataset.imp] = t.value;
   if (t.dataset.sd) SD[t.dataset.sd] = t.type === 'checkbox' ? t.checked : t.value;
