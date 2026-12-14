@@ -91,3 +91,5 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px 4px;border-top:1px s
 .sum{background:var(--dg);color:#fff;border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;font-size:13px;margin-bottom:10px}
 .vsel .vn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .errs{margin:10px 0 0;padding-left:18px;font-size:13px;color:var(--br)}.errs li{margin:4px 0}
+.about .row{align-items:center;margin-bottom:6px}.about .logo{width:40px;height:40px}.wm2{font:700 20px Poppins,Inter,sans-serif}.gold-t{font-size:12px;font-weight:600;color:#B8860B}
+.lead2{font-size:15px;line-height:1.5;margin:10px 0 4px}.about ul{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:12px}.about li{display:flex;flex-direction:column;gap:2px;padding-left:12px;border-left:3px solid var(--gold)}.about li b{font-size:14px}.about li span{font-size:13px;color:var(--mut)}
