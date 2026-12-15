@@ -37,15 +37,16 @@ export function byCategory(items, rates, opts = {}) {
   }
   return m;
 }
+const trim = x => x.toFixed(2).replace(/\.?0+$/, '');
 export function fmt(minor, o = {}) {
   const sign = minor < 0 ? '-' : ''; const n = Math.abs(minor) / 100;
   if (o.compact) {
     if (o.fmtStyle !== 'intl') {
-      if (n >= 1e7) return sign + '₹' + (n / 1e7).toFixed(2) + ' Cr';
-      if (n >= 1e5) return sign + '₹' + (n / 1e5).toFixed(2) + ' L';
+      if (n >= 1e7) return sign + '₹' + trim(n / 1e7) + ' Cr';
+      if (n >= 1e5) return sign + '₹' + trim(n / 1e5) + ' L';
     } else {
-      if (n >= 1e9) return sign + '₹' + (n / 1e9).toFixed(2) + ' B';
-      if (n >= 1e6) return sign + '₹' + (n / 1e6).toFixed(2) + ' M';
+      if (n >= 1e9) return sign + '₹' + trim(n / 1e9) + ' B';
+      if (n >= 1e6) return sign + '₹' + trim(n / 1e6) + ' M';
     }
   }
   return sign + '₹' + n.toLocaleString(o.fmtStyle === 'intl' ? 'en-US' : 'en-IN', { maximumFractionDigits: 0 });

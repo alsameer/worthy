@@ -97,12 +97,12 @@ export async function parseWorkbook(arrayBuffer, uid) {
   const head = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => keep(txt(ws.getRow(1).getCell(i).value)));
   if (head[0] !== 'category' || head[2] !== 'name') throw new Error('The columns do not match the Worthy template. Download the template again and copy your rows into it.');
   const info = wb.getWorksheet(INFO); const meta = { name: info ? txt(info.getRow(14).getCell(2).value) : '', asOf: info ? txt(info.getRow(15).getCell(2).value) : '' };
-  const C = cats(), items = [], errors = [], warnings = [];
+  const C = cats(), items = [], errors = [], warnings = []; let skipped = 0;
   ws.eachRow({ includeEmpty: false }, (row, n) => {
     if (n === 1) return;
     const g = i => row.getCell(i).value; const cells = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => g(i));
     if (cells.every(v => txt(v) === '')) return;
-    const name0 = txt(cells[2]); if (/\(example\)$/i.test(name0)) return;
+    const name0 = txt(cells[2]); if (/\(example\)$/i.test(name0)) { skipped++; return; }
     const err = m => errors.push(`Row ${n}: ${m}`);
     const cat = C.find(c => keep(c.cat) === keep(txt(cells[0])));
     if (!cat) return err(txt(cells[0]) ? `Category “${txt(cells[0])}” is not in the list. Pick it from the dropdown.` : 'Category is empty.');
@@ -133,6 +133,6 @@ export async function parseWorkbook(arrayBuffer, uid) {
     }
     items.push(it);
   });
-  if (!items.length && !errors.length) errors.push('No data rows found. Fill rows below the header in the “Worthy data” sheet.');
+  if (!items.length && !errors.length) errors.push(skipped ? `Only the ${skipped} example row${skipped > 1 ? 's were' : ' was'} found, and examples are skipped. Replace them with your own, or delete “(example)” from the name.` : 'No data rows found. Fill rows below the header in the “Worthy data” sheet.');
   return { items, errors, warnings, meta };
 }
