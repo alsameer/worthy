@@ -1,10 +1,94 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Worthy</title><meta name="claude:search" content="Worthy is a mobile-first net worth tracker. You enter assets and liabilities from categorised dropdowns, save them as named dated versions, and see net worth, allocation and trend. Green and gold finance app, similar to a personal balance sheet or wealth tracker."><meta name="theme-color" content="#06392A">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
+<title>Worthy: Know Your Worth. Make It Worthy.</title>
+<meta name="description" content="Worthy is a private net worth tracker. Save dated versions of everything you own and owe, encrypted on your device. Optional Zakat calculator, payout planning and payment tracking.">
+<meta name="theme-color" content="#06392A"><meta property="og:title" content="Worthy: Know Your Worth. Make It Worthy."><meta property="og:description" content="A private, encrypted net worth tracker with optional Zakat tools.">
+<link rel="icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
-</head><body><div id="app"></div><div id="sheet"></div><div id="toast"></div>
-<script type="module" src="app.js"></script></body></html>
+<link rel="stylesheet" href="landing.css">
+</head><body>
+<header class="top"><div class="wrap"><a class="wm" href="#top"><span class="logo"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke="#006845" stroke-width="9"/><path d="M32 10a22 22 0 0 1 22 22" fill="none" stroke="#E3B450" stroke-width="9" stroke-linecap="round"/></svg></span>Worthy</a>
+<nav aria-label="Sections"><a href="#features">Features</a><a href="#security">Security</a><a href="#zakat">Zakat</a><a href="#legacy">Legacy</a><a href="#faq">FAQ</a></nav>
+<a class="btn gold sm" href="app.html">Open app</a></div></header>
+
+<main id="top">
+<div class="hero"><div class="wrap"><div>
+<div class="eyebrow">Private net worth tracker</div>
+<h1>Know Your Worth.<br><span>Make It Worthy.</span></h1>
+<p class="lead">Everything you own and owe, in one place, saved as dated versions so you can see your progress. Your data is encrypted before it is stored, and only you hold the key.</p>
+<div class="cta"><a class="btn gold" href="app.html">Open Worthy on the web</a><a class="btn line" href="#features">See how it works</a></div>
+<div class="stores">
+<!-- TODO: replace href="#" with the real store URLs once the apps are published -->
+<a class="store" href="#" data-store="play" aria-label="Get Worthy on Google Play (link coming soon)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.600 2.200 13.400 12 3.600 21.800c-.3-.2-.5-.6-.5-1V3.200c0-.4.200-.8.500-1z" fill="#00d7fe"/><path d="m16.700 8.700-3.300 3.300-9.800-9.800c.4-.2.900-.2 1.400.1z" fill="#00f076"/><path d="m16.700 15.300-11.700 6.600c-.5.300-1 .3-1.400.1l9.800-9.800z" fill="#ff3a44"/><path d="m20.200 10.800-3.500-2.100-3.300 3.300 3.300 3.300 3.500-2c1.100-.7 1.100-1.800 0-2.500z" fill="#ffd500"/></svg><span><small>GET IT ON</small><b>Google Play</b></span></a>
+<a class="store" href="#" data-store="app" aria-label="Download Worthy on the App Store (link coming soon)"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.600-2.800-1.800-3.400-1.800-1.400-.1-2.800.9-3.500.9s-1.800-.8-3-.8c-1.500 0-3 .9-3.800 2.300-1.600 2.800-.4 7 1.200 9.300.8 1.100 1.700 2.400 2.900 2.300 1.200 0 1.600-.7 3-.7s1.800.7 3 .7 2-1.100 2.800-2.200c.9-1.300 1.200-2.500 1.300-2.600-.1 0-2.500-1-2.500-3.900zM14.100 5.800c.6-.8 1.100-1.900.9-3-.9 0-2.100.6-2.700 1.400-.6.700-1.100 1.800-1 2.900 1 .1 2.100-.5 2.800-1.300z"/></svg><span><small>Download on the</small><b>App Store</b></span></a></div>
+<div class="soon">Mobile apps are on the way. The web app works today on any phone or computer.</div>
+</div>
+<div class="phone" aria-hidden="true"><div class="h"><small>Net worth · 31 Dec</small><b>₹48,60,000</b><i>▲ ₹3,10,000 since last version</i></div>
+<div class="bars"><i style="width:46%;background:#006845"></i><i style="width:22%;background:#E3B450"></i><i style="width:20%;background:#7fb89d"></i><i style="width:12%;background:#B45309"></i></div>
+<div class="rw"><span>Gold and silver</span><b>₹9,80,000</b></div><div class="rw"><span>Bank and deposits</span><b>₹14,20,000</b></div><div class="rw"><span>Investments</span><b>₹28,40,000</b></div><div class="rw"><span>Loans</span><b>− ₹3,80,000</b></div>
+<div class="lock"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Encrypted on this device</div></div>
+</div></div>
+
+<section id="features"><div class="wrap"><div class="sh"><h2>Everything you own and owe, made simple</h2><p>No bank links and no data harvesting. You enter what matters, Worthy does the sums.</p></div>
+<div class="cards">
+<div class="fc"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></div><h3>Net worth capture</h3><p>Pick from simple lists of assets and liabilities: bank, FDs, PPF, EPF, NPS, stocks, mutual funds, gold, property, loans and more. Your total updates as you go.</p></div>
+<div class="fc"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div><h3>Named, dated versions</h3><p>Save a version for any date, such as “Dec 2026” or “After bonus”. Overwrite one or save a new one, then compare versions side by side.</p></div>
+<div class="fc"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l3-7h12l3 7z"/><path d="M8 10l1.5-4h5L16 10"/></svg></div><h3>Live gold, silver and FX</h3><p>Precious metals and currencies use live rates when you ask for them. Everything else stays exactly as you typed it.</p></div>
+<div class="fc"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg></div><h3>Use it your way</h3><p>Sign in with Google to sync across devices, or skip the account and keep everything on this device behind an app password.</p></div>
+<div class="fc"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></div><h3>Private by default</h3><p>A blur switch hides your numbers on screen when someone is looking. No ads, no tracking of your balances.</p></div>
+<div class="fc"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V8l8-5 8 5v12"/><path d="M9 20v-6h6v6"/></svg></div><h3>Excel in and out</h3><p>Import from a spreadsheet you already keep, or export your versions to Excel and encrypted backups any time.</p></div>
+</div></div></section>
+
+<section class="alt"><div class="wrap"><div class="sh"><h2>Three steps to your number</h2></div>
+<div class="steps"><div class="step"><h3>Add what you have</h3><p>Choose a category, enter a value. Add loans and dues the same way.</p></div><div class="step"><h3>Save a version</h3><p>Give it a name and a date. Your net worth, allocation and trend are ready.</p></div><div class="step"><h3>Come back and compare</h3><p>Update next month or next year and see exactly what changed.</p></div></div></div></section>
+
+<section class="sec" id="security"><div class="wrap"><div class="sh"><div class="eyebrow">Security first</div><h2>Your finances are yours alone</h2><p>Worthy is built so that even we cannot read your data.</p></div>
+<div class="grid"><ul>
+<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><div><b>Encrypted before it leaves your screen</b><span>Your data is locked with AES-256-GCM on your device. Only the scrambled version is ever stored or synced.</span></div></li>
+<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></svg><div><b>Your passphrase, your key</b><span>The key is derived from a passphrase only you know, using PBKDF2. We never see it, so we cannot reset it or read your data.</span></div></li>
+<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg><div><b>Local-only mode</b><span>Prefer no account at all? Keep everything on your device, encrypted behind an app password. Nothing is uploaded.</span></div></li>
+<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><div><b>A recovery key, just in case</b><span>You get a one-time recovery key to keep somewhere safe. Lose both the passphrase and the key, and the data cannot be recovered. That is the price of real privacy.</span></div></li>
+</ul>
+<div class="flow" aria-label="How encryption works"><div class="n">1 · You type your numbers</div><div class="arrow">↓ encrypted on your device</div><div class="n k">🔒 <code>7f3a9c…e41b</code></div><div class="arrow">↓ only this scrambled text is stored or synced</div><div class="n">Cloud copy (optional): unreadable without your passphrase</div></div></div></div></section>
+
+<section class="alt" id="zakat"><div class="wrap"><div class="zk"><div>
+<span class="tag">Optional module</span><h2 style="font-size:clamp(26px,3.5vw,38px);margin:12px 0 10px">Zakat, built into your net worth</h2>
+<p style="color:var(--mut);margin:0">Turn it on in Settings if you give Zakat. Worthy already knows your assets, so the calculation starts from numbers you have saved.</p>
+<ul><li><span><b>Zakat calculation</b> for any saved version, with nisab and fiqh options you can choose. Amounts show against each asset group.</span></li>
+<li><span><b>Payout planning:</b> create a distribution plan with start and end dates, and split it across the causes and people you support.</span></li>
+<li><span><b>Payment tracking:</b> record each payment and see paid versus time elapsed, with what remains.</span></li>
+<li><span><b>Turn it off any time.</b> It is separate from your core net worth, so non-Muslim users never see it.</span></li></ul></div>
+<div class="zcard"><div class="mut" style="color:var(--mut);font-size:13px">Zakat due · Ramadan plan</div><div class="big">₹1,21,500</div>
+<div class="gauge"><i></i></div><div class="rw"><span>Paid so far</span><b>₹75,300</b></div><div class="rw"><span>Remaining</span><b>₹46,200</b></div><div class="rw"><span>Time elapsed</span><b>58%</b></div>
+<div class="rw" style="border-top:1px solid var(--line);margin-top:6px;padding-top:12px"><span>On track</span><span class="tag">✓</span></div></div></div>
+<div class="note">Illustrative figures. Worthy is a calculator, not a religious ruling. Check your method and scholar's guidance.</div></div></section>
+
+<section id="legacy"><div class="wrap"><div class="sh"><span class="tag soon">Coming soon</span><h2 style="margin-top:12px">Inactive Account Manager</h2><p>If you stop signing in for a long time, the people you trust can be given access, gently and with warning. Nothing is shared without notice.</p></div>
+<div class="ina"><div class="t"><b>6 months quiet</b><span>We remind you to sign in.</span></div><div class="t"><b>+1 month</b><span>Your chosen contacts get a first notice, with you in copy, that access is coming.</span></div><div class="t"><b>+1 more month</b><span>Full data access is enabled for your contacts.</span></div><div class="t"><b>You return</b><span>Sign in at any point and contact access stops.</span></div></div></div></section>
+
+<section class="alt"><div class="wrap"><div class="sh"><h2>More on the way</h2></div>
+<div class="cards">
+<div class="fc"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></svg></div><h3>Family and owner tags <span class="tag soon">Coming soon</span></h3><p>Track household assets in one login and see who owns what.</p></div>
+<div class="fc"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg></div><h3>Zakat reports <span class="tag soon">Coming soon</span></h3><p>Export a Zakat summary and payment receipts for your records.</p></div>
+<div class="fc"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg></div><h3>iOS and Android apps <span class="tag soon">Coming soon</span></h3><p>Native apps with biometric unlock, built on the same encrypted vault.</p></div>
+</div></div></section>
+
+<section id="faq"><div class="wrap"><div class="sh"><h2>Questions</h2></div><div class="faq">
+<details><summary>Can Worthy see my financial data?</summary><p>No. Your data is encrypted on your device with a key made from your passphrase. We only ever hold the scrambled version.</p></details>
+<details><summary>What if I forget my passphrase?</summary><p>Use the recovery key you saved when you set up. If you lose both, the data cannot be recovered by anyone, including us.</p></details>
+<details><summary>Do I need to create an account?</summary><p>No. You can use Worthy on one device with only an app password. Sign in with Google when you want sync across devices.</p></details>
+<details><summary>Does Worthy connect to my bank or broker?</summary><p>No. You enter values yourself. Only gold, silver and currency rates are fetched live.</p></details>
+<details><summary>Is Zakat required?</summary><p>No. It is an optional module you switch on in Settings. Leave it off and it stays out of your way.</p></details>
+<details><summary>Is it free?</summary><p>Pricing has not been decided yet. The web app is open to use now.</p></details>
+</div></div></section>
+
+<div class="final"><div class="wrap"><h2>Know your worth today</h2><p>Open the web app in seconds, or get ready for the mobile apps.</p><div class="cta"><a class="btn gold" href="app.html">Open Worthy</a></div><div class="stores">
+<!-- TODO: replace href="#" with the real store URLs once the apps are published -->
+<a class="store" href="#" data-store="play" aria-label="Get Worthy on Google Play (link coming soon)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.600 2.200 13.400 12 3.600 21.800c-.3-.2-.5-.6-.5-1V3.200c0-.4.200-.8.500-1z" fill="#00d7fe"/><path d="m16.700 8.700-3.300 3.300-9.800-9.800c.4-.2.900-.2 1.400.1z" fill="#00f076"/><path d="m16.700 15.300-11.700 6.600c-.5.300-1 .3-1.400.1l9.800-9.800z" fill="#ff3a44"/><path d="m20.200 10.800-3.500-2.100-3.300 3.300 3.300 3.300 3.500-2c1.100-.7 1.100-1.800 0-2.500z" fill="#ffd500"/></svg><span><small>GET IT ON</small><b>Google Play</b></span></a>
+<a class="store" href="#" data-store="app" aria-label="Download Worthy on the App Store (link coming soon)"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.600-2.800-1.800-3.400-1.800-1.400-.1-2.800.9-3.500.9s-1.800-.8-3-.8c-1.500 0-3 .9-3.800 2.300-1.600 2.800-.4 7 1.200 9.300.8 1.100 1.700 2.400 2.900 2.300 1.200 0 1.600-.7 3-.7s1.800.7 3 .7 2-1.100 2.800-2.200c.9-1.300 1.200-2.500 1.300-2.600-.1 0-2.500-1-2.500-3.900zM14.100 5.800c.6-.8 1.100-1.900.9-3-.9 0-2.100.6-2.700 1.400-.6.700-1.100 1.800-1 2.900 1 .1 2.100-.5 2.800-1.300z"/></svg><span><small>Download on the</small><b>App Store</b></span></a></div></div></div>
+</main>
+<footer><div class="wrap"><a class="wm" href="#top"><span class="logo"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke="#006845" stroke-width="9"/><path d="M32 10a22 22 0 0 1 22 22" fill="none" stroke="#E3B450" stroke-width="9" stroke-linecap="round"/></svg></span>Worthy</a><span>Know Your Worth. Make It Worthy.</span><span><a href="app.html">Sign in</a> · <a href="#security">Security</a></span></div></footer>
+<script>document.querySelectorAll('[data-store]').forEach(a=>a.addEventListener('click',e=>{if(a.getAttribute('href')==='#'){e.preventDefault();alert('The store listing is coming soon.')}}))</script>
+</body></html>
