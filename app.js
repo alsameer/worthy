@@ -3,6 +3,7 @@ import { Cloud, configured } from './sync.js';
 import { buildTemplate, exportVersion, parseWorkbook } from './excel.js';
 import { CATALOG, LIABILITIES, ALL, OWNERS, LIQ, CURRENCIES, PURITY, spec } from './catalog.js';
 import { toMinor, itemValue, totals, byCategory, fmt, purityFactor, metalRate, fxRate } from './calc.js';
+import * as ZK from './zakat-ui.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -14,7 +15,7 @@ const DEFAULT_RATES = () => ({ fetchedAt: null, source: 'Manual values (live rat
 let S = null;           // decrypted app state
 let route = 'welcome', W = null; // W = working copy of version being edited
 let hideSheetFn = null, unlockedAt = 0, hiddenAt = 0;
-const newState = () => ({ settings: { fmt: 'in', blur: false, showPersonal: false, hiddenCats: [], lastBackup: null }, versions: [], pinned: null, rates: DEFAULT_RATES() });
+const newState = () => { const st = { settings: { fmt: 'in', blur: false, showPersonal: false, hiddenCats: [], lastBackup: null }, versions: [], pinned: null, rates: DEFAULT_RATES() }; ZK.setDefaults(st); return st; };
 const opts = () => ({ fmtStyle: S?.settings.fmt, showPersonal: S?.settings.showPersonal });
 const money = (m, c) => fmt(m, { ...opts(), compact: c });
 const persist = async () => { if (Cloud.active) Cloud.queue(S); else await Vault.save(S); };
@@ -24,6 +25,7 @@ function sheet(html) { $('#sheet').innerHTML = html ? `<div class="sheet">${html
 const saved = () => S.versions.filter(v => v.status === 'saved').sort((a, b) => a.asOf.localeCompare(b.asOf) || a.capturedAt.localeCompare(b.capturedAt));
 const latest = () => { const s = saved(); return S.pinned && s.find(v => v.id === S.pinned) || s[s.length - 1]; };
 const tot = v => totals(v.items, v.rates, opts());
+ZK.init({ S: () => S, persist: () => persist(), money: (m, c) => money(m, c), esc, shell: b => shell(b), go: r => go(r), sheet: h => sheet(h), toast: t => toast(t), uid, today, saved: () => saved(), latest: () => latest(), render: () => render(), route: () => route });
 
 /* ---------------- Rates ---------------- */
 async function fetchRates(showMsg) {
@@ -125,14 +127,14 @@ function lock(msg) {
 }
 const ICONS = {
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', versions: '<path d="M4 7h16M4 12h16M4 17h10"/>', add: '<path d="M12 5v14M5 12h14"/>',
-  rates: '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>' };
-const NAV = [['home', 'Home'], ['versions', 'Versions'], ['add', 'Add item'], ['rates', 'Rates'], ['settings', 'Settings']];
+  zakat: '<path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/>', rates: '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>' };
+const navItems = () => [['home', 'Home'], ['versions', 'Versions'], ['add', 'Add item'], ...(ZK.enabled() ? [['zakat', 'Zakat']] : [['rates', 'Rates']]), ['settings', 'Settings']];
 const initial = () => (Cloud.user?.email || 'D')[0].toUpperCase();
 function syncBanner() { return Cloud.active && /^Not synced/.test(Cloud.status) ? `<div class="banner" id="syncbanner"><span class="sp">${esc(Cloud.status)}. Your latest changes are not saved to the cloud yet.</span><button class="btn gold" data-act="syncnow">Retry</button></div>` : ''; }
 function shell(body) {
-  const cur = route === 'edit' || route === 'compare' ? 'versions' : route;
+  const cur = route === 'edit' || route === 'compare' ? 'versions' : route === 'zplan' ? 'zakat' : route;
   const user = Cloud.active ? `<div class="usr"><span class="av">${esc(initial())}</span><span><b>${esc((Cloud.user.email || '').split('@')[0])}</b><small>Signed in with Google</small></span></div>` : `<div class="usr"><span class="av">D</span><span><b>Device-only</b><small>Encrypted on this device</small></span></div>`;
-  return `<div class="shell ${S.settings.blur ? 'blur' : ''} ${route === 'edit' ? 'editing' : ''}"><nav class="nav" aria-label="Main"><div class="brand">${logo}<span><b>Worthy</b><small>Know Your Worth. Make It Worthy.</small></span></div>${NAV.map(([k, l]) => `<button data-act="nav" data-k="${k}" class="${k === 'add' ? 'add' : cur === k ? 'on' : ''}" aria-label="${l}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k === 'add' ? 2.4 : 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg><span class="lb">${l}</span></button>`).join('')}<span class="sp"></span>${user}</nav><main class="main">${syncBanner()}${body}</main></div>`;
+  return `<div class="shell ${S.settings.blur ? 'blur' : ''} ${route === 'edit' ? 'editing' : ''}"><nav class="nav" aria-label="Main"><div class="brand">${logo}<span><b>Worthy</b><small>Know Your Worth. Make It Worthy.</small></span></div>${navItems().map(([k, l]) => `<button data-act="nav" data-k="${k}" class="${k === 'add' ? 'add' : cur === k ? 'on' : ''}" aria-label="${l}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k === 'add' ? 2.4 : 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg><span class="lb">${l}</span></button>`).join('')}<span class="sp"></span>${user}</nav><main class="main">${syncBanner()}${body}</main></div>`;
 }
 function ratesStrip() {
   const r = S.rates;
@@ -177,7 +179,7 @@ function versions() {
   const all = [...S.versions].sort((a, b) => b.asOf.localeCompare(a.asOf));
   const sv = saved(), lat = latest();
   const card = v => { const t = tot(v), p = sv[sv.indexOf(v) - 1], dr = v.status === 'draft';
-    return `<div class="vc ${dr ? 'draft' : ''}" data-act="openver" data-id="${v.id}"><div class="row"><b class="sp">${esc(v.name)}</b>${dr ? '<span class="chip warn">Draft</span>' : lat && lat.id === v.id ? '<span class="chip">Latest</span>' : ''}${S.pinned === v.id ? '<span class="chip">Pinned</span>' : ''}<button class="ib" data-act="vact" data-id="${v.id}" data-k="rename" aria-label="Rename" title="Rename">✎</button><button class="ib" data-act="vmenu" data-id="${v.id}" aria-label="More">⋯</button></div>
+    return `<div class="vc ${dr ? 'draft' : ''}" data-act="openver" data-id="${v.id}"><div class="row"><b class="sp">${esc(v.name)}</b>${dr ? '<span class="chip warn">Draft</span>' : lat && lat.id === v.id ? '<span class="chip">Latest</span>' : ''}${S.pinned === v.id ? '<span class="chip">Pinned</span>' : ''}${ZK.versionChip(v)}<button class="ib" data-act="vact" data-id="${v.id}" data-k="rename" aria-label="Rename" title="Rename">✎</button><button class="ib" data-act="vmenu" data-id="${v.id}" aria-label="More">⋯</button></div>
     <div class="mut">As of ${esc(v.asOf)} · ${v.items.length} items${dr ? ' · not in trends' : ''}</div><div class="row" style="align-items:baseline"><b class="num sp" style="font-size:20px">${money(t.net, 1)}</b>${!dr && p ? `<span class="num ${tot(v).net >= tot(p).net ? 'up' : 'dn'}" style="font-size:13px;font-weight:600">${delta(v, p).replace(/<[^>]+>/g, '')}</span>` : ''}</div></div>`; };
   return shell(`<div class="topbar"><h1>Versions</h1><span class="sp"></span><button class="btn ghost" data-act="ximport">Import Excel</button><button class="btn" data-act="newver">+ New</button></div>
   <p class="mut" style="margin-top:0">Sorted by as-of date. Tap one to open it. Use ✎ to rename.</p>
@@ -190,11 +192,12 @@ function editor() {
   const of = W.ownerFilter || 'All';
   const items = W.items.filter(i => of === 'All' || i.owner === of);
   const groups = {}; items.forEach(i => (groups[i.kind + '|' + i.cat] ||= []).push(i));
-  const grp = ([k, its]) => `<section class="gc"><div class="gh"><span class="sp"><b>${esc(k.split('|')[1])}</b><small>${its.length} item${its.length > 1 ? 's' : ''}</small></span><b class="num ${k.startsWith('liab') ? 'l' : ''}">${money(its.reduce((a, i) => a + itemValue(i, W.rates), 0), 1)}</b></div>${its.map(i => `<div class="gi" data-act="edititem" data-id="${i.id}"><span class="sp"><b>${esc(i.name || i.sub)}</b><small>${esc(i.owner)} · ${esc(i.sub)}${i.cur && i.cur !== 'INR' ? ' · ' + esc(i.cur) : ''}</small></span><span class="num ${i.kind === 'asset' ? '' : 'l'}">${i.kind === 'liability' ? '-' : ''}${money(itemValue(i, W.rates))}</span></div>`).join('')}</section>`;
+  const zz = W.baseId && S.versions.find(v => v.id === W.baseId)?.status === 'saved' ? ZK.zakatByCategory({ items: W.items, rates: W.rates }, W.baseId) : null;
+  const grp = ([k, its]) => `<section class="gc"><div class="gh"><span class="sp"><b>${esc(k.split('|')[1])}</b><small>${its.length} item${its.length > 1 ? 's' : ''}${zz && k.startsWith('asset') ? ' · <span class="zt">Zakat ' + money(zz.by[k.split('|')[1]] || 0) + '</span>' : ''}</small></span><b class="num ${k.startsWith('liab') ? 'l' : ''}">${money(its.reduce((a, i) => a + itemValue(i, W.rates), 0), 1)}</b></div>${its.map(i => `<div class="gi" data-act="edititem" data-id="${i.id}"><span class="sp"><b>${esc(i.name || i.sub)}</b><small>${esc(i.owner)} · ${esc(i.sub)}${i.cur && i.cur !== 'INR' ? ' · ' + esc(i.cur) : ''}</small></span><span class="num ${i.kind === 'asset' ? '' : 'l'}">${i.kind === 'liability' ? '-' : ''}${money(itemValue(i, W.rates))}</span></div>`).join('')}</section>`;
   const A = Object.entries(groups).filter(([k]) => k.startsWith('asset')), L = Object.entries(groups).filter(([k]) => k.startsWith('liab'));
   return shell(`<div class="edhead"><div class="row"><button class="ib big" data-act="closeedit" aria-label="Back">←</button><div class="sp"><label class="mut" style="margin:0;font-size:11px">Editing · as of <input type="date" data-w="asOf" value="${esc(W.asOf)}" aria-label="As-of date" class="inl"></label><input data-w="name" value="${esc(W.name)}" placeholder="Name this version" aria-label="Version name" class="vname"></div></div>
   <div class="sum3"><span>Assets<b class="num">${money(t.assets, 1)}</b></span><span>Liabilities<b class="num">${money(t.liabilities, 1)}</b></span><span>Net worth<b class="num gold">${money(t.net, 1)}</b></span></div>
-  <div class="chips">${['All', ...OWNERS].map(o => `<button class="oc ${of === o ? 'on' : ''}" data-act="ownerf" data-k="${o}">${o === 'All' ? 'All owners' : o}</button>`).join('')}</div></div>
+  ${zz ? `<div class="zline">Zakat on this version: <b>${money(zz.totals.due)}</b> <span class="mut">(live; finalize it in Zakat)</span></div>` : ''}<div class="chips">${['All', ...OWNERS].map(o => `<button class="oc ${of === o ? 'on' : ''}" data-act="ownerf" data-k="${o}">${o === 'All' ? 'All owners' : o}</button>`).join('')}</div></div>
   ${W.items.length ? '' : '<div class="card mut">No items yet. Tap + Add item.</div>'}
   ${A.length ? '<h2 class="sec a">Assets</h2>' : ''}${A.map(grp).join('')}${L.length ? '<h2 class="sec l">Liabilities</h2>' : ''}${L.map(grp).join('')}
   <div class="bottombar"><button class="btn ghost" data-act="additem">+ Add item</button><button class="btn" data-act="savedlg">Save</button></div>`);
@@ -209,21 +212,28 @@ function rates() {
   <p class="mut">22K, 18K and 14K gold are derived from 24K by purity.</p></div>
   <div class="card"><h3>Currency (INR per 1 unit)</h3>${CURRENCIES.filter(c => c !== 'INR').map(c => row(c, 'fx:' + c, fxRate(r, c), '₹')).join('')}</div>`);
 }
+let setTab = 'general';
+const chk = (k, lbl, on) => `<label class="cb"><input type="checkbox" data-chk="${k}" ${on ? 'checked' : ''}> ${lbl}</label>`;
 function settings() {
-  const s = S.settings;
-  return shell(`<h1 class="topbar">Settings</h1>
-  <div class="card"><label>Number format</label><select data-set="fmt"><option value="in" ${s.fmt === 'in' ? 'selected' : ''}>Indian (lakh, crore)</option><option value="intl" ${s.fmt === 'intl' ? 'selected' : ''}>International (million)</option></select>
-  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="blur" ${s.blur ? 'checked' : ''}> Hide amounts on screen (privacy blur)</label>
-  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;min-height:0" data-chk="showPersonal" ${s.showPersonal ? 'checked' : ''}> Count personal property (furniture, electronics) in net worth</label></div>
-  <div class="card"><h3>Categories</h3><p class="mut">Untick categories you never use to hide them from the Add dropdown.</p>${ALL.filter(c => c.kind).map(c => `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" style="width:auto;min-height:0" data-cat="${esc(c.cat)}" ${s.hiddenCats.includes(c.cat) ? '' : 'checked'}> ${esc(c.cat)} <span class="mut">${c.kind}</span></label>`).join('')}</div>
-  <div class="card row"><span class="logo sm">${LOGO}</span><span class="sp"><h3>About Worthy</h3><span class="mut">What it is and what it does</span></span><button class="btn ghost" data-act="about">About</button></div>
-  <div class="card"><h3>Excel import and export</h3><p class="mut">Fill one simple sheet to load your data quickly, or export any version in the same format. Works offline.</p>
-  <div class="row" style="flex-wrap:wrap"><button class="btn sec" data-act="xltemplate">Download template</button><button class="btn" data-act="ximport">Import from Excel</button></div>
-  ${S.versions.length ? `<label>Export a version</label><div class="row"><select data-xv class="sp">${S.versions.map(v => `<option value="${v.id}">${esc(v.name)} (${esc(v.asOf)})</option>`).join('')}</select><button class="btn ghost" data-act="xexport">Export</button></div>` : ''}</div>
-  ${Cloud.active ? cloudCard() : `<div class="card"><h3>Security and backup</h3><p class="mut">Data is encrypted on this device (AES-256-GCM). Last backup: ${s.lastBackup ? new Date(s.lastBackup).toLocaleDateString() : 'never'}${!s.lastBackup || Date.now() - new Date(s.lastBackup) > 30 * 864e5 ? ' <span class="chip warn">backup due</span>' : ''}</p>
-  <div class="row" style="flex-wrap:wrap"><button class="btn" data-act="backup">Download encrypted backup</button><button class="btn sec" data-act="exportjson">Export JSON (unencrypted)</button><button class="btn sec" data-act="chpw">Change password</button><button class="btn sec" data-act="lockapp">Lock now</button></div></div>
-  <div class="card"><h3>Google account sync</h3><p class="mut">Sign in with Google to sync encrypted data across devices. Your current on-device data stays separate; use a backup export if you want to copy it over.</p><button class="btn ghost" data-act="google">Continue with Google</button></div>
-  <div class="card"><h3 style="color:var(--br)">Delete everything</h3><p class="mut">Erases all data on this device. This cannot be undone.</p><button class="btn warn" data-act="wipe">Delete all data</button></div>`}`);
+  const s = S.settings, tabs = [['general', 'General'], ['display', 'Display'], ['modules', 'Optional modules'], ['data', 'Data and backup'], ['account', 'Account']];
+  const dueBackup = !s.lastBackup || Date.now() - new Date(s.lastBackup) > 30 * 864e5;
+  const panels = {
+    general: `<div class="card"><label style="margin-top:0">Number format</label><select data-set="fmt"><option value="in" ${s.fmt === 'in' ? 'selected' : ''}>Indian (lakh, crore)</option><option value="intl" ${s.fmt === 'intl' ? 'selected' : ''}>International (million)</option></select>
+      ${chk('blur', 'Hide amounts on screen (privacy blur)', s.blur)}</div>
+      <div class="card row"><span class="logo sm">${LOGO}</span><span class="sp"><h3>About Worthy</h3><span class="mut">What it is and what it does</span></span><button class="btn ghost" data-act="about">About</button></div>`,
+    display: `<div class="card"><h3>Net worth</h3>${chk('showPersonal', 'Count personal property (furniture, electronics) in net worth', s.showPersonal)}</div>
+      <div class="card"><h3>Categories</h3><p class="mut">Untick categories you never use to hide them from the Add dropdown.</p>${ALL.filter(c => c.kind).map(c => `<label class="cb"><input type="checkbox" data-cat="${esc(c.cat)}" ${s.hiddenCats.includes(c.cat) ? '' : 'checked'}> ${esc(c.cat)} <span class="mut">${c.kind}</span></label>`).join('')}</div>`,
+    modules: `<p class="mut" style="margin:0">Turn on only what you need. Hidden modules stay out of the menu.</p>${ZK.settingsCard()}`,
+    data: `<div class="card row"><span class="sp"><h3>Rates</h3><span class="mut">Gold, silver and currency values, premiums and manual overrides</span></span><button class="btn ghost" data-act="nav" data-k="rates">Open Rates</button></div>
+      <div class="card"><h3>Excel import and export</h3><p class="mut">Fill one simple sheet to load your data quickly, or export any version in the same format. Works offline.</p>
+      <div class="row" style="flex-wrap:wrap"><button class="btn sec" data-act="xltemplate">Download template</button><button class="btn" data-act="ximport">Import from Excel</button></div>
+      ${S.versions.length ? `<label>Export a version</label><div class="row"><select data-xv class="sp">${S.versions.map(v => `<option value="${v.id}">${esc(v.name)} (${esc(v.asOf)})</option>`).join('')}</select><button class="btn ghost" data-act="xexport">Export</button></div>` : ''}</div>
+      ${Cloud.active ? '' : `<div class="card"><h3>Security and backup</h3><p class="mut">Data is encrypted on this device (AES-256-GCM). Last backup: ${s.lastBackup ? new Date(s.lastBackup).toLocaleDateString() : 'never'}${dueBackup ? ' <span class="chip warn">backup due</span>' : ''}</p>
+      <div class="row" style="flex-wrap:wrap"><button class="btn" data-act="backup">Download encrypted backup</button><button class="btn sec" data-act="exportjson">Export JSON (unencrypted)</button><button class="btn sec" data-act="chpw">Change password</button><button class="btn sec" data-act="lockapp">Lock now</button></div></div>`}`,
+    account: Cloud.active ? cloudCard() : `<div class="card"><h3>Google account sync</h3><p class="mut">Sign in with Google to sync encrypted data across devices. Your current on-device data stays separate; use a backup export if you want to copy it over.</p><button class="btn ghost" data-act="google">Continue with Google</button></div>
+      <div class="card"><h3 style="color:var(--br)">Delete everything</h3><p class="mut">Erases all data on this device. This cannot be undone.</p><button class="btn warn" data-act="wipe">Delete all data</button></div>`,
+  };
+  return shell(`<h1 class="topbar">Settings</h1><div class="seg scroll" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${setTab === k}" class="${setTab === k ? 'on' : ''}" data-act="settab" data-k="${k}">${l}</button>`).join('')}</div><div class="setp">${panels[setTab]}</div>`);
 }
 function cloudCard() {
   return `<div class="card"><h3>Google account sync</h3><p class="mut">Signed in as ${esc(Cloud.user?.email)}. Encrypted on this device before upload (AES-256-GCM). The server stores only ciphertext.</p>
@@ -335,7 +345,7 @@ function startEdit(v, copyFrom) {
 function render() {
   const app = $('#app');
   if (!S && !['setpw', 'reckey', 'cloudsetup', 'cloudlock', 'welcome', 'lock'].includes(route)) route = 'welcome';
-  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, versions, edit: editor, rates, settings, compare: () => compare(W?.a, W?.b) }[route] || home)();
+  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, versions, edit: editor, rates, settings, zakat: ZK.screen, zplan: ZK.planScreen, compare: () => compare(W?.a, W?.b) }[route] || home)();
   if (route === 'compare') { /* uses W as scratch */ }
 }
 const pwScore = p => Math.min(4, (p.length >= 8) + (p.length >= 12) + (/[A-Z]/.test(p) && /[a-z]/.test(p)) + (/\d/.test(p) && /[^A-Za-z0-9]/.test(p)));
@@ -383,6 +393,7 @@ document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return; const a = el.dataset.act, id = el.dataset.id;
   if (el.tagName === 'A') e.preventDefault();
   try {
+    if (a[0] === 'z' && await ZK.click(a, el, e)) return;
     switch (a) {
       case 'google': if (!configured()) { toast('Cloud sync is not set up in this build yet. Use "this device only".'); break; } el.disabled = true; await Cloud.signIn(); break;
       case 'cloudcreate': {
@@ -408,7 +419,7 @@ document.addEventListener('click', async e => {
       case 'usekey': $('#lbl').textContent = 'Recovery key'; $('#pw').type = 'text'; $('#pw').value = ''; el.parentElement.innerHTML = ''; $('.full button[data-act=unlock],.full button[data-act=cloudunlock]').dataset.act = Cloud.user && route === 'cloudlock' ? 'cloudunlockkey' : 'unlockkey'; break;
       case 'unlockkey': await doUnlock(true); break;
       case 'restore': pick(t => { restoreText = t; promptSheet('Restore backup', 'Backup password', 'Restore', 'dorestore'); }); break;
-      case 'dorestore': try { S = await Vault.restoreBackup(restoreText, $('#pw').value, false); S.rates ||= DEFAULT_RATES(); sheet(''); unlockedAt = Date.now(); go('home'); } catch { $('#err').textContent = 'Wrong password or invalid backup.'; } break;
+      case 'dorestore': try { S = await Vault.restoreBackup(restoreText, $('#pw').value, false); S.rates ||= DEFAULT_RATES(); ZK.setDefaults(S); sheet(''); unlockedAt = Date.now(); go('home'); } catch { $('#err').textContent = 'Wrong password or invalid backup.'; } break;
       case 'nav': { const k = el.dataset.k; if (k === 'add') { if (route !== 'edit') { const l = latest(); return startEdit(null, l), openItem(); } return openItem(); } go(k); break; }
       case 'newver': {
         const l = latest(); if (!l) return startEdit(null, null);
@@ -420,7 +431,7 @@ document.addEventListener('click', async e => {
       case 'vmenu': { e.stopPropagation(); const v = S.versions.find(x => x.id === id);
         sheet(`<div class="row"><h2 class="sp">${esc(v.name)}</h2><button class="btn ghost" data-act="closesheet">✕</button></div>
         <button class="btn sec block" data-act="vact" data-id="${id}" data-k="rename">Rename / change date</button><br><br><button class="btn sec block" data-act="vact" data-id="${id}" data-k="dup">Duplicate</button><br><br>
-        ${v.status === 'saved' ? `<button class="btn sec block" data-act="vact" data-id="${id}" data-k="pin">${S.pinned === id ? 'Unpin from dashboard' : 'Pin to dashboard'}</button><br><br>` : ''}
+        ${ZK.versionMenu(v)}${v.status === 'saved' ? `<button class="btn sec block" data-act="vact" data-id="${id}" data-k="pin">${S.pinned === id ? 'Unpin from dashboard' : 'Pin to dashboard'}</button><br><br>` : ''}
         ${v.history?.length ? `<button class="btn sec block" data-act="vact" data-id="${id}" data-k="undo">Undo last overwrite (${v.history.length} kept)</button><br><br>` : ''}
         <button class="btn sec block" data-act="vact" data-id="${id}" data-k="xlsx">Export to Excel</button><br><br><button class="btn warn block" data-act="vact" data-id="${id}" data-k="del">Delete</button>`); break; }
       case 'vact': { const v = S.versions.find(x => x.id === id), k = el.dataset.k;
@@ -429,7 +440,7 @@ document.addEventListener('click', async e => {
         if (k === 'dup') { let n = v.name + ' copy', i = 2; while (S.versions.some(x => x.name === n)) n = v.name + ' copy ' + i++; S.versions.push({ ...JSON.parse(JSON.stringify(v)), id: uid(), name: n, history: [], capturedAt: new Date().toISOString(), modifiedAt: new Date().toISOString() }); toast('Duplicated'); }
         if (k === 'pin') S.pinned = S.pinned === id ? null : id;
         if (k === 'undo') { const h = v.history.pop(); Object.assign(v, { items: h.copy.items, rates: h.copy.rates }); toast('Reverted to previous state'); }
-        if (k === 'del') { if (!confirm('Delete "' + v.name + '"? This cannot be undone.')) break; S.versions = S.versions.filter(x => x.id !== id); if (S.pinned === id) S.pinned = null; }
+        if (k === 'del') { const lk = ZK.linkedPlansFor(id); if (!confirm('Delete "' + v.name + '"? This cannot be undone.' + (lk.length ? '\n\nZakat plans linked to it (' + lk.map(p => p.name).join(', ') + ') become drafts; their lines and payments stay.' : ''))) break; ZK.onVersionDeleted(id); S.versions = S.versions.filter(x => x.id !== id); if (S.pinned === id) S.pinned = null; }
         await persist(); sheet(''); render(); break; }
       case 'dorename': { const v = S.versions.find(x => x.id === id), n = $('[data-rn=name]').value.trim(); if (!n || S.versions.some(x => x.id !== id && x.name.toLowerCase() === n.toLowerCase())) return toast('Name is empty or already used'); v.name = n; v.asOf = $('[data-rn=asOf]').value || v.asOf; await persist(); sheet(''); render(); break; }
       case 'comparepick': W = null; go('compare'); break;
@@ -439,6 +450,7 @@ document.addEventListener('click', async e => {
       case 'saveitem': { const it = compileItem(); const i = W.items.findIndex(x => x.id === it.id); if (i >= 0) W.items[i] = it; else W.items.push(it); sheet(''); render(); break; }
       case 'dupitem': { const it = compileItem(); it.id = uid(); it.name += ' copy'; W.items.push(it); sheet(''); render(); break; }
       case 'delitem': W.items = W.items.filter(i => i.id !== F.id); sheet(''); render(); break;
+      case 'settab': setTab = el.dataset.k; render(); break;
       case 'closesheet': sheet(''); break;
       case 'about': sheet(aboutSheet()); break;
       case 'xltemplate': el.disabled = true; downloadBlob('Worthy-template.xlsx', await buildTemplate()); el.disabled = false; break;
@@ -466,6 +478,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.da
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'pw1') $('#meter').style.width = pwScore(t.value) * 25 + '%', $('#meter').style.background = ['#B45309', '#B45309', '#E3B450', '#4FA37C', '#7fe0b0'][pwScore(t.value)];
+  ZK.input(t);
   if (t.dataset.f && F) { F[t.dataset.f] = t.value; const k = t.dataset.f; if (['cat', 'sub', 'cur', 'purity', 'liq', 'owner'].includes(k)) { if (k === 'cat') { F.sub = ''; } if (k === 'sub') { const s = spec(F.kind, F.cat, F.sub); F.liq = s?.liq; } refreshItemSheet(); } else if ($('#prev')) $('#prev').textContent = (F.kind === 'liability' ? '-' : '') + fmt(itemValue(compileItem(), W.rates)); }
   if (t.dataset.w && W) W[t.dataset.w] = t.value;
   if (t.dataset.imp && IMP) IMP[t.dataset.imp] = t.value;
@@ -475,6 +488,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const t = e.target;
+  if (await ZK.change(t)) return;
   if (t.dataset.imp === 'target' && IMP) { IMP.target = t.value; }
   if (t.dataset.pin) { S.pinned = t.value; await persist(); render(); }
   if (t.dataset.set) { S.settings[t.dataset.set] = t.value; await persist(); render(); }
@@ -488,7 +502,7 @@ async function doUnlock(isKey) {
   if (Date.now() < f.until) return $('#err').textContent = `Too many attempts. Try again in ${Math.ceil((f.until - Date.now()) / 1000)}s.`;
   try {
     S = await Vault.unlock($('#pw').value, isKey); localStorage.removeItem('wfail');
-    S.settings.hiddenCats ||= []; S.rates ||= DEFAULT_RATES(); unlockedAt = Date.now();
+    S.settings.hiddenCats ||= []; S.rates ||= DEFAULT_RATES(); ZK.setDefaults(S); unlockedAt = Date.now();
     go(route === 'lock' || route === 'welcome' ? 'home' : route);
   } catch {
     f.n++; if (f.n >= 5) f.until = Date.now() + (f.n >= 10 ? 300e3 : 30e3); localStorage.setItem('wfail', JSON.stringify(f));
@@ -506,11 +520,11 @@ async function doCloudUnlock(isKey) {
   const el = $('.full button.gold'); if (el) { el.disabled = true; el.textContent = 'Syncing…'; }
   try {
     S = newState(); S.versions = []; Cloud.revs = {}; Cloud.sent = {}; await Cloud.pull(S);
-    S.settings.hiddenCats ||= []; S.rates ||= DEFAULT_RATES(); Cloud.active = true; unlockedAt = Date.now(); Cloud.set('Synced');
+    S.settings.hiddenCats ||= []; S.rates ||= DEFAULT_RATES(); ZK.setDefaults(S); Cloud.active = true; unlockedAt = Date.now(); Cloud.set('Synced');
     go('home');
   } catch (err) { console.error(err); Vault.lock(); S = null; $('#err').textContent = 'Could not load your data: ' + err.message; if (el) { el.disabled = false; el.textContent = 'Unlock'; } }
 }
-function lockNow() { Vault.lock(); S = null; W = null; sheet(''); if (Cloud.active) { Cloud.active = false; route = 'cloudlock'; $('#app').innerHTML = cloudlock(); } else { route = 'lock'; $('#app').innerHTML = lock(); } }
+function lockNow() { Vault.lock(); S = null; W = null; ZK.reset(); sheet(''); if (Cloud.active) { Cloud.active = false; route = 'cloudlock'; $('#app').innerHTML = cloudlock(); } else { route = 'lock'; $('#app').innerHTML = lock(); } }
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) { hiddenAt = Date.now(); if (S && Cloud.active) Cloud.flush(S); }
   else if (S && hiddenAt && Date.now() - hiddenAt > 300e3) lockNow();
@@ -520,7 +534,7 @@ Cloud.onNotice = t => toast(t);
 Cloud.onStatus = t => { const e = $('#syncstat'); if (e) e.textContent = t; if (S && !['edit', 'compare'].includes(route) && !$('.sheet') && (/^Not synced/.test(t) !== !!$('#syncbanner'))) render(); };
 addEventListener('pagehide', () => { if (S && Cloud.active) Cloud.flush(S); });
 addEventListener('online', () => { if (S && Cloud.active && /^Not synced/.test(Cloud.status)) Cloud.flush(S); });
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== route && S && ['home', 'versions', 'rates', 'settings'].includes(h)) { route = h; render(); } });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== route && S && ['home', 'versions', 'rates', 'settings', 'zakat'].includes(h)) { route = h; render(); } });
 
 (async () => {
   navigator.storage?.persist?.();
