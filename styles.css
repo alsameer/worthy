@@ -85,7 +85,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--g);outline
 .bar{height:6px;border-radius:3px;background:#2a5a49;margin-top:6px}.bar i{display:block;height:100%;border-radius:3px}
 .rk{font:600 20px monospace;letter-spacing:1px;background:#fff!important;color:var(--dg);padding:14px;border-radius:10px;text-align:center;margin:14px 0}
 .err{color:#FCA5A5;font-size:13px;margin-top:8px;min-height:18px}.sheet .err{color:var(--brt)}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:var(--dg);color:#fff;padding:10px 16px;border-radius:10px;z-index:90;display:none;max-width:90vw}
+#toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top));background:var(--dg);color:#fff;padding:10px 16px;border-radius:10px;z-index:90;display:none;max-width:90vw}
 table{width:100%;border-collapse:collapse}td,th{padding:8px 4px;border-top:1px solid var(--line2);text-align:right;font-size:14px}th{font-size:12px;color:var(--mut);border:0}td:first-child,th:first-child{text-align:left}
 .legend{display:flex;flex-direction:column;gap:6px;font-size:13px}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
 .sum{background:var(--dg);color:#fff;border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;font-size:13px;margin-bottom:10px}
@@ -156,3 +156,8 @@ details.zg>summary{list-style:none;cursor:pointer}details.zg>summary::-webkit-de
 .tl{position:relative;display:flex;flex-direction:column;gap:6px;padding:4px 0}.tlr{position:relative;height:26px;background:var(--soft);border-radius:6px}.tlb{position:absolute;top:2px;bottom:2px;background:var(--g);border-radius:5px;color:#fff;font-style:normal;font-size:12px;display:flex;align-items:center;padding:0 8px;overflow:hidden;white-space:nowrap;cursor:pointer}.tlb.cl{background:#7A8F86}.tlt{position:absolute;top:0;bottom:0;width:2px;background:var(--gold);text-decoration:none}
 .sw+*{margin:0}
 .vc>.row:first-child{flex-wrap:wrap}.vc>.row:first-child>b.sp{flex:1 1 90px}
+
+/* UX batch A */
+@media(pointer:coarse){.ib{min-width:44px;min-height:44px}}
+@media(min-width:760px){.editing .bottombar{padding-inline:max(32px,calc((100vw - 232px - 860px)/2 + 32px))}}
+.stat small+small{margin-top:0}
