@@ -5,3 +5,5 @@ Files: index.html (marketing home page, landing.css), app.html (the app and logi
 ## Zakat module
 Optional (Settings, Optional modules). Files: `zakat.js` (pure rules, calculation, plan and overlap logic), `zakat-ui.js` (screens and actions). Tests: `npm test` (Node 20+, no dependencies).
 Zakat calculation belongs to a version; distribution plans are separate records that can be linked to a version and never overlap in dates. Zakat data is stored with the settings record, so it is encrypted and synced like the rest.
+
+Brand and style: see STYLE-GUIDE.md (visual: brand.html).

@@ -1,1 +1,35 @@
-{"name":"Worthy","short_name":"Worthy","description":"Know Your Worth. Make It Worthy.","start_url":"app.html","display":"standalone","background_color":"#06392A","theme_color":"#06392A","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
+{
+ "name": "Worthy",
+ "short_name": "Worthy",
+ "description": "Know Your Worth. Make It Worthy.",
+ "start_url": "app.html",
+ "display": "standalone",
+ "background_color": "#06392A",
+ "theme_color": "#06392A",
+ "icons": [
+  {
+   "src": "brand/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "brand/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "brand/icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  },
+  {
+   "src": "icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  }
+ ]
+}
