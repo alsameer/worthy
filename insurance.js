@@ -81,7 +81,8 @@ export function shareSummary(policies, fmtMoney, today) {
     if (p.nominees?.length) l.push('  Nominees: ' + p.nominees.map(n => `${n.name}${n.relation ? ' (' + n.relation + ')' : ''}${n.pct != null ? ' ' + n.pct + '%' : ''}`).join('; '));
     if (p.expiry) l.push(`  Ends: ${p.expiry}`);
     if (p.helpline) l.push(`  Claim helpline: ${p.helpline}`);
-    if (p.docLocation) l.push(`  Documents: ${p.docLocation}`);
+    if (p.docUrl) l.push(`  Policy document link: ${p.docUrl}`);
+    if (p.docLocation) l.push(`  Papers kept at: ${p.docLocation}`);
     if (p.notes) l.push(`  Notes: ${p.notes}`);
     const steps = (p.checklist || []).map(c => `    ${c.done ? '[x]' : '[ ]'} ${c.t}`); if (steps.length) l.push('  How to claim:', ...steps);
     return l.join('\n');

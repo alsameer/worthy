@@ -10,6 +10,7 @@ const list = () => store().policies;
 const pol = id => list().find(p => p.id === id);
 const m = (x, compact) => c.money(x, compact);
 const closeBtn = '<button class="btn ghost" data-act="closesheet" aria-label="Close">✕</button>';
+const safeUrl = u => { u = String(u || '').trim(); if (!u) return ''; if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u; try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
 const dt = iso => iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
 export function init(ctx) { c = ctx; }
@@ -55,7 +56,7 @@ function detail(p) {
   <div class="row" style="margin:2px 0 8px"><span class="chip">${esc(type(p.type).name)}</span>${ex ? '<span class="chip warn">Ended</span>' : ''}${p.share ? '<span class="chip">Shared with nominees</span>' : ''}</div>
   <div class="num" style="font:700 28px/1.2 Poppins">${m(p.sum || 0)}</div><div class="mut">Sum assured</div>
   ${line('Insurer', p.insurer)}${line('Policy number', p.policyNo)}${line('Insured person', p.insured)}${p.type === 'bundled' ? line('Comes with', [p.source, p.linked].filter(Boolean).join(' · ')) + line('Conditions to stay covered', p.conditions) : ''}${line('Nominees', ns)}
-  ${line('Premium', p.freq === 'none' ? 'None' : p.premium ? m(p.premium) + ' · ' + (FREQ.find(f => f[0] === p.freq)?.[1] || '') : '')}${line('Next premium due', p.freq !== 'none' && p.freq !== 'single' ? dt(p.nextDue) : '')}${line('Maturity or expiry', dt(p.expiry))}${line('Claim helpline', p.helpline)}${line('Where the documents are', p.docLocation)}${line('Notes', p.notes)}
+  ${line('Premium', p.freq === 'none' ? 'None' : p.premium ? m(p.premium) + ' · ' + (FREQ.find(f => f[0] === p.freq)?.[1] || '') : '')}${line('Next premium due', p.freq !== 'none' && p.freq !== 'single' ? dt(p.nextDue) : '')}${line('Maturity or expiry', dt(p.expiry))}${line('Claim helpline', p.helpline)}${p.docUrl ? `<div class="row" style="padding:7px 0;border-top:1px solid var(--line2)"><span class="mut" style="flex:0 0 40%">Policy document</span><a class="sp" style="text-align:right;color:var(--gt);font-weight:600" href="${esc(p.docUrl)}" target="_blank" rel="noopener noreferrer">Open link ↗</a></div>` : ''}${line('Other place kept', p.docLocation)}${line('Notes', p.notes)}
   ${steps ? `<h3 style="margin:16px 0 0">How to claim</h3><p class="mut" style="margin:2px 0 0">Tick steps as you prepare them. Your nominee sees this list.</p>${steps}` : ''}
   <div class="row" style="margin-top:16px;flex-wrap:wrap">${p.nextDue && nextDueAfter(p.nextDue, p.freq) ? `<button class="btn gold" data-act="ipaid" data-id="${p.id}">Premium paid</button>` : ''}<button class="btn warn" data-act="idel" data-id="${p.id}">Delete</button><span class="sp"></span><button class="btn" data-act="iedit" data-id="${p.id}">Edit</button></div>`;
 }
@@ -79,14 +80,15 @@ function form() {
   ${hasPrem ? `<div class="two2"><div><label>Premium amount (₹)</label><input inputmode="decimal" data-if="premium" value="${esc(F.premium)}"></div>${F.freq !== 'single' ? `<div><label>Next due date</label><input type="date" data-if="nextDue" value="${esc(F.nextDue || '')}"></div>` : ''}</div>` : ''}
   <label>Maturity or expiry date (optional)</label><input type="date" data-if="expiry" value="${esc(F.expiry || '')}">
   ${fld('helpline', 'Claim helpline', 'Phone number or email', 'inputmode="tel"')}
-  ${fld('docLocation', 'Where the documents are', 'e.g. Blue folder in the almirah, or Drive link')}
+  ${fld('docUrl', 'Link to the policy document', 'Google Drive, OneDrive or any link you open with your own login', 'inputmode="url"')}<p class="mut" style="margin:4px 0 0">Worthy does not store documents. Keep the file in your own Drive or OneDrive and paste its link here.</p>
+  ${fld('docLocation', 'Other place the papers are kept (optional)', 'e.g. Blue folder in the almirah')}
   ${fld('notes', 'Notes')}
   <label>How to claim (one step per line)</label><textarea data-if="steps" rows="5">${esc(F.steps)}</textarea>
   <label class="row" style="margin-top:14px;gap:12px"><span class="sp"><b>Share with nominee</b><div class="mut">Include this policy in what your nominee receives.</div></span><span class="sw"><input type="checkbox" data-if="share" aria-label="Share with nominee" ${F.share ? 'checked' : ''}><span></span></span></label>
   <div class="err" id="ierr"></div><div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-act="isave">Save policy</button></div>`;
 }
-const draftFrom = p => ({ id: p.id, type: p.type, name: p.name, insurer: p.insurer || '', policyNo: p.policyNo || '', insured: p.insured || '', sum: p.sum ? p.sum / 100 : '', source: p.source || '', linked: p.linked || '', conditions: p.conditions || '', nominees: nomineesText(p.nominees), freq: p.freq || 'yearly', premium: p.premium ? p.premium / 100 : '', nextDue: p.nextDue || '', expiry: p.expiry || '', helpline: p.helpline || '', docLocation: p.docLocation || '', notes: p.notes || '', steps: (p.checklist || []).map(s => s.t).join('\n'), share: !!p.share, checklist: p.checklist || [], stepsTouched: true });
-const blank = () => ({ type: 'term', name: '', insurer: '', policyNo: '', insured: '', sum: '', source: '', linked: '', conditions: '', nominees: '', freq: 'yearly', premium: '', nextDue: '', expiry: '', helpline: '', docLocation: '', notes: '', steps: defaultChecklist('term').map(s => s.t).join('\n'), share: true, stepsTouched: false });
+const draftFrom = p => ({ id: p.id, type: p.type, name: p.name, insurer: p.insurer || '', policyNo: p.policyNo || '', insured: p.insured || '', sum: p.sum ? p.sum / 100 : '', source: p.source || '', linked: p.linked || '', conditions: p.conditions || '', nominees: nomineesText(p.nominees), freq: p.freq || 'yearly', premium: p.premium ? p.premium / 100 : '', nextDue: p.nextDue || '', expiry: p.expiry || '', helpline: p.helpline || '', docLocation: p.docLocation || '', docUrl: p.docUrl || '', notes: p.notes || '', steps: (p.checklist || []).map(s => s.t).join('\n'), share: !!p.share, checklist: p.checklist || [], stepsTouched: true });
+const blank = () => ({ type: 'term', name: '', insurer: '', policyNo: '', insured: '', sum: '', source: '', linked: '', conditions: '', nominees: '', freq: 'yearly', premium: '', nextDue: '', expiry: '', helpline: '', docLocation: '', docUrl: '', notes: '', steps: defaultChecklist('term').map(s => s.t).join('\n'), share: true, stepsTouched: false });
 
 /* ---------- events ---------- */
 export async function click(a, el) {
@@ -98,11 +100,12 @@ export async function click(a, el) {
     case 'isave': {
       const f = F, err = t => { document.getElementById('ierr').textContent = t; return true; };
       if (!f.name.trim()) return err('Give the policy a name.');
+      if (f.docUrl.trim() && !safeUrl(f.docUrl)) return err('The document link is not a valid web address.');
       const nominees = parseNominees(f.nominees), w = nomineeWarning(nominees); if (nominees.some(n => !n.name)) return err('Each nominee line needs a name.');
       if (w && !f.warned) { f.warned = true; return err(w + ' Press Save again to keep it as is.'); }
       const old = f.id ? pol(f.id) : null, oldSteps = old?.checklist || [];
       const checklist = f.steps.split('\n').map(s => s.trim()).filter(Boolean).map(t => ({ t, done: !!oldSteps.find(o => o.t === t)?.done }));
-      const rec = { id: f.id || c.uid(), type: f.type, name: f.name.trim(), insurer: f.insurer.trim(), policyNo: f.policyNo.trim(), insured: f.insured.trim(), sum: toMinor(f.sum), source: f.type === 'bundled' ? f.source : '', linked: f.type === 'bundled' ? f.linked.trim() : '', conditions: f.type === 'bundled' ? f.conditions.trim() : '', nominees, freq: f.freq, premium: f.freq === 'none' ? 0 : toMinor(f.premium), nextDue: f.freq === 'none' || f.freq === 'single' ? '' : f.nextDue, expiry: f.expiry, helpline: f.helpline.trim(), docLocation: f.docLocation.trim(), notes: f.notes.trim(), checklist, share: !!f.share, updatedAt: new Date().toISOString() };
+      const rec = { id: f.id || c.uid(), type: f.type, name: f.name.trim(), insurer: f.insurer.trim(), policyNo: f.policyNo.trim(), insured: f.insured.trim(), sum: toMinor(f.sum), source: f.type === 'bundled' ? f.source : '', linked: f.type === 'bundled' ? f.linked.trim() : '', conditions: f.type === 'bundled' ? f.conditions.trim() : '', nominees, freq: f.freq, premium: f.freq === 'none' ? 0 : toMinor(f.premium), nextDue: f.freq === 'none' || f.freq === 'single' ? '' : f.nextDue, expiry: f.expiry, helpline: f.helpline.trim(), docLocation: f.docLocation.trim(), docUrl: safeUrl(f.docUrl), notes: f.notes.trim(), checklist, share: !!f.share, updatedAt: new Date().toISOString() };
       if (old) Object.assign(old, rec); else list().push(rec);
       await c.persist(); F = null; c.sheet(''); c.toast('Policy saved'); c.render(); return true;
     }
