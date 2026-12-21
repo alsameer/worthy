@@ -161,3 +161,4 @@ details.zg>summary{list-style:none;cursor:pointer}details.zg>summary::-webkit-de
 @media(pointer:coarse){.ib{min-width:44px;min-height:44px}}
 @media(min-width:760px){.editing .bottombar{padding-inline:max(32px,calc((100vw - 232px - 860px)/2 + 32px))}}
 .stat small+small{margin-top:0}
+.brandrow.lockup{flex:none;flex-direction:column;align-items:flex-start;gap:10px}.brandrow.lockup .logo{width:88px;height:88px}.brandrow.lockup .wordmark{font-size:36px}

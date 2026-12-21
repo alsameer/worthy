@@ -98,7 +98,7 @@ function aboutSheet() {
   <ul>${pts.map(([h, d]) => `<li><b>${h}</b><span>${d}</span></li>`).join('')}</ul><p class="mut" style="margin:14px 0 0">Manual entry only. No bank or broker links. Version ${APP_VERSION}.</p></div>`;
 }
 function welcome() {
-  return `<div class="full wide"><div class="split"><div class="brandrow">${logo}<span class="wordmark">Worthy</span></div>
+  return `<div class="full wide"><div class="split"><div class="brandrow lockup">${logo}<span class="wordmark">Worthy</span></div>
   <div><h1 class="hl">Know Your Worth.<br><span>Make It Worthy.</span></h1>
   <p class="lead">Everything you own and owe, saved as dated versions. Manual entry, no bank links.</p></div>
   <div class="ctas"><button class="pill white" data-act="google"><span class="g">G</span>Continue with Google</button>
