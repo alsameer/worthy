@@ -11,7 +11,7 @@ function loadLib() {
     const s = document.createElement('script'); s.src = 'vendor/supabase.js'; s.onload = res; s.onerror = () => rej(new Error('Could not load the sync library')); document.head.appendChild(s);
   });
 }
-const metaOf = S => ({ settings: S.settings, pinned: S.pinned, rates: S.rates, zakat: S.zakat });
+const metaOf = S => ({ settings: S.settings, pinned: S.pinned, rates: S.rates, zakat: S.zakat, insurance: S.insurance });
 
 export const Cloud = {
   active: false, user: null, keyBlob: null, revs: {}, sent: {}, status: '', lastSync: null,
