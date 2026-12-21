@@ -69,7 +69,7 @@ function form() {
   <label>Type</label><select data-if="type" data-irefresh>${TYPES.map(x => `<option value="${x.id}" ${x.id === F.type ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><p class="mut" style="margin:4px 0 0">${esc(ty.hint)}</p>
   ${fld('name', 'Name', bundled ? 'e.g. HDFC Millennia card cover' : 'e.g. LIC Tech Term')}
   ${fld('insurer', 'Insurer or provider', 'e.g. LIC, HDFC Life, Star Health')}
-  ${bundled ? `<label>Comes with</label><select data-if="source">${['', ...BUNDLE_SOURCES].map(x => `<option value="${esc(x)}" ${x === (F.source || '') ? 'selected' : ''}>${x || 'Choose'}</option>`).join('')}</select>
+  ${bundled ? `<label>Comes with</label><select data-if="source">${['', ...BUNDLE_SOURCES, ...(F.source && !BUNDLE_SOURCES.includes(F.source) ? [F.source] : [])].map(x => `<option value="${esc(x)}" ${x === (F.source || '') ? 'selected' : ''}>${x || 'Choose'}</option>`).join('')}<option value="__new">＋ Add new…</option></select>
     ${fld('linked', 'Linked account or card', 'e.g. Savings account ending 4321')}
     ${fld('conditions', 'Conditions to stay covered', 'e.g. Card used in the last 90 days')}` : ''}
   ${fld('policyNo', bundled ? 'Policy or certificate number (if any)' : 'Policy number')}

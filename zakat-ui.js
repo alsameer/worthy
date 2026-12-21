@@ -200,7 +200,7 @@ function paySheet() {
   <label>Amount (₹)</label><div class="row"><input inputmode="decimal" data-zf="amount" id="zamt" value="${esc(f.amount)}" class="sp">${l && left > 0 ? `<button class="btn sec" data-act="zrest" data-left="${left / 100}">Pay the rest (${m(left, 1)})</button>` : ''}</div>
   <label>Paid on</label><input type="date" data-zf="date" data-zdatepay value="${esc(f.date)}"><div class="warnbox" id="zdw" style="display:none;margin-top:8px"></div>
   <label>Recipient (optional)</label><input data-zf="recipient" value="${esc(f.recipient || '')}" placeholder="${esc(l?.recipient || 'Who received it')}">
-  <label>Paid via</label><select data-zf="via">${VIA.map(x => `<option ${x === (f.via || 'UPI') ? 'selected' : ''}>${x}</option>`).join('')}</select>
+  <label>Paid via</label><select data-zf="via">${[...VIA, ...(f.via && !VIA.includes(f.via) ? [f.via] : [])].map(x => `<option ${x === (f.via || 'UPI') ? 'selected' : ''}>${x}</option>`).join('')}<option value="__new">＋ Add new…</option></select>
   <label>Notes</label><input data-zf="note" value="${esc(f.note || '')}">
   <div class="err" id="zerr"></div><div class="row" style="margin-top:12px">${f.id ? '<button class="btn warn" data-act="zdelpay">Delete</button>' : ''}<span class="sp"></span><button class="btn" data-act="zsavepay">Save</button></div>`;
 }

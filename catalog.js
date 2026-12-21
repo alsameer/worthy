@@ -39,3 +39,38 @@ export function spec(kind, cat, sub) {
   const method = (c.subMethod && c.subMethod[sub]) || c.method;
   return { method, metal: c.subMetal?.[sub], liq: c.liqOverride?.[sub] || c.liq, fields: c.fields || [] };
 }
+
+// Display groups used by Categories settings and the add-item picker
+export const GROUPS = [
+  { id: 'cash', kind: 'asset', name: 'Cash and savings', cats: ['Cash and bank', 'Deposits'] },
+  { id: 'invest', kind: 'asset', name: 'Investments', cats: ['Equity', 'Mutual funds and ETFs', 'Bonds and fixed income'] },
+  { id: 'retire', kind: 'asset', name: 'Retirement and insurance', cats: ['Retirement', 'Insurance with cash value'] },
+  { id: 'valuables', kind: 'asset', name: 'Gold and valuables', cats: ['Gold and precious metals', 'Gems and jewellery (non-metal)', 'Alternatives and collectibles'] },
+  { id: 'property', kind: 'asset', name: 'Property and vehicles', cats: ['Real estate', 'Vehicles'] },
+  { id: 'business', kind: 'asset', name: 'Business and receivables', cats: ['Business and receivables'] },
+  { id: 'personal', kind: 'asset', name: 'Personal property', cats: ['Personal property'] },
+  { id: 'loans', kind: 'liability', name: 'Loans', cats: ['Home and property loans', 'Vehicle loans', 'Education loans', 'Secured against assets', 'Business borrowing'] },
+  { id: 'credit', kind: 'liability', name: 'Credit and dues', cats: ['Personal and consumer credit', 'Personal dues and other'] },
+];
+export const groupedCats = kind => {
+  const used = new Set(), out = [];
+  for (const g of GROUPS.filter(g => g.kind === kind)) {
+    const cs = g.cats.map(n => ALL.find(c => c.kind === kind && c.cat === n)).filter(Boolean);
+    cs.forEach(c => used.add(c.cat)); if (cs.length) out.push({ ...g, cs });
+  }
+  const rest = ALL.filter(c => c.kind === kind && !used.has(c.cat));
+  if (rest.length) out.push({ id: 'own', kind, name: 'Your own', cs: rest });
+  return out;
+};
+
+// User additions (stored in settings): custom types under a category, custom categories, currencies
+const BASE_SUBS = new Map(ALL.map(c => [c, c.subs.slice()]));
+const BASE_OWN = OWNERS.slice(), BASE_LEN = ALL.length, BASE_CUR = CURRENCIES.slice();
+export function applyCustom(st = {}) {
+  ALL.length = BASE_LEN; for (const [c, subs] of BASE_SUBS) c.subs = subs.slice();
+  for (const c of st.customCats || []) if (!ALL.some(x => x.kind === c.kind && x.cat === c.cat)) ALL.push({ kind: c.kind, cat: c.cat, liq: 'Illiquid', method: 'manual', subs: [], fields: c.kind === 'liability' ? ['rate', 'due'] : undefined, custom: true });
+  for (const [key, list] of Object.entries(st.customSubs || {})) { const [kind, cat] = key.split('|'); const c = ALL.find(x => x.kind === kind && x.cat === cat); if (c) for (const n of list) if (!c.subs.includes(n)) c.subs.push(n); }
+  OWNERS.length = 0; OWNERS.push(...BASE_OWN, ...(st.customOwners || []).filter(o => !BASE_OWN.includes(o)));
+  CURRENCIES.length = 0; CURRENCIES.push(...(st.currencies && st.currencies.length ? st.currencies : BASE_CUR));
+}
+export const BASE_CURRENCIES = BASE_CUR;

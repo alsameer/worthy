@@ -46,7 +46,7 @@ function cards() {
   return `<div class="lgg">${rows.sort((a, b) => nm(a).localeCompare(nm(b))).map(card).join('')}</div>`;
 }
 export function screen() {
-  const types = ['All', ...TYPES.filter(t => list().some(l => l.type === t))];
+  const types = ['All', ...[...TYPES, ...new Set(list().map(l => l.type).filter(t => t && !TYPES.includes(t)))].filter(t => list().some(l => l.type === t))];
   return c.shell(`<div class="topbar"><button class="ib big" data-act="nav" data-k="settings" aria-label="Back">←</button><h1 class="sp">Important logins</h1><button class="btn" data-act="lgadd">+ Add</button></div>
   <p class="mut" style="margin:0">Encrypted with the rest of your data and kept out of net worth and Zakat. Passwords stay hidden until you tap Show.</p>
   ${list().length ? `<input type="search" data-lgq placeholder="Search name, username, remarks" value="${esc(q)}" aria-label="Search logins">${types.length > 2 ? `<div class="chips">${types.map(t => `<button class="oc ${typeF === t ? 'on' : ''}" data-act="lgtype" data-k="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}` : ''}
@@ -54,7 +54,7 @@ export function screen() {
 }
 
 function form() {
-  const v = k => esc(F[k] ?? ''), sel = (k, arr) => `<select data-lg="${k}">${arr.map(o => `<option ${F[k] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  const v = k => esc(F[k] ?? ''), sel = (k, arr) => { const a = F[k] && !arr.includes(F[k]) ? [...arr, F[k]] : arr; return `<select data-lg="${k}">${a.map(o => `<option ${F[k] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}${k === 'type' || k === 'twofa' ? '<option value="__new">＋ Add new…</option>' : ''}</select>`; };
   return `<div class="grab"></div><div class="row"><h2 class="sp">${F.id ? 'Edit login' : 'Add login'}</h2><button class="btn ghost" data-act="closesheet" aria-label="Close">✕</button></div>
   <label>Institution or site name</label><input data-lg="name" value="${v('name')}" placeholder="e.g. HDFC Bank, LIC, Zerodha" autocomplete="off">
   <label>Type</label>${sel('type', TYPES)}
@@ -92,7 +92,7 @@ export async function click(a, el) {
       const o = { ...F }; document.querySelectorAll('#sheet [data-lg]').forEach(i => o[i.dataset.lg] = i.value.trim());
       if (!o.name) { document.getElementById('err').textContent = 'Give it a name, for example the bank or company.'; return true; }
       if (o.url && !safeUrl(o.url)) { document.getElementById('err').textContent = 'The website should be a normal web address, like https://example.com.'; return true; }
-      o.updated = c.today(); o.id ||= c.uid();
+      o.type ||= 'Other'; o.twofa ||= 'None'; o.updated = c.today(); o.id ||= c.uid();
       const i = list().findIndex(l => l.id === o.id); if (i >= 0) list()[i] = o; else list().push(o);
       await c.persist(); F = null; c.sheet(''); c.render(); c.toast('Saved'); return true;
     }
