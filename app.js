@@ -5,6 +5,7 @@ import { CATALOG, LIABILITIES, ALL, OWNERS, LIQ, CURRENCIES, PURITY, spec } from
 import { toMinor, itemValue, totals, byCategory, fmt, purityFactor, metalRate, fxRate } from './calc.js';
 
 import * as ZK from './zakat-ui.js';
+import * as INS from './insurance-ui.js';
 import * as LG from './logins-ui.js';
 
 const $ = s => document.querySelector(s);
@@ -22,7 +23,7 @@ let route = 'welcome', W = null; // W = working copy of version being edited
 const STARTERS = [['Savings account', 'asset', 'Cash and bank', 'Savings account'], ['Fixed deposit', 'asset', 'Deposits', 'Bank fixed deposit'], ['EPF', 'asset', 'Retirement', 'EPF'], ['PPF', 'asset', 'Retirement', 'PPF'], ['Gold jewellery', 'asset', 'Gold and precious metals', 'Gold jewellery'], ['Stocks', 'asset', 'Equity', 'Indian stocks'], ['Mutual funds', 'asset', 'Mutual funds and ETFs', 'Equity fund'], ['Home', 'asset', 'Real estate', 'Primary home'], ['Car', 'asset', 'Vehicles', 'Car'], ['Home loan', 'liability', 'Home and property loans', 'Home loan'], ['Car loan', 'liability', 'Vehicle loans', 'Car loan'], ['Credit card', 'liability', 'Personal and consumer credit', 'Credit card outstanding']];
 let picked = new Set(['Savings account']), allocView = 'cat';
 let initErr = '', hideSheetFn = null, unlockedAt = 0, hiddenAt = 0;
-const newState = () => { const st = { settings: { fmt: 'in', blur: false, showPersonal: false, hiddenCats: [], lastBackup: null }, versions: [], pinned: null, rates: DEFAULT_RATES() }; ZK.setDefaults(st); return st; };
+const newState = () => { const st = { settings: { fmt: 'in', blur: false, showPersonal: false, hiddenCats: [], lastBackup: null }, versions: [], pinned: null, rates: DEFAULT_RATES() }; ZK.setDefaults(st); INS.setDefaults(st); return st; };
 const grp = v => { const n = Number(String(v).replace(/,/g, '')); return isNaN(n) ? v : n.toLocaleString(S?.settings.fmt === 'intl' ? 'en-US' : 'en-IN', { maximumFractionDigits: 2 }); };
 const opts = () => ({ fmtStyle: S?.settings.fmt, showPersonal: S?.settings.showPersonal });
 const money = (m, c) => fmt(m, { ...opts(), compact: c });
@@ -33,8 +34,8 @@ function sheet(html) { $('#sheet').innerHTML = html ? `<div class="sheet">${html
 const saved = () => S.versions.filter(v => v.status === 'saved').sort((a, b) => a.asOf.localeCompare(b.asOf) || a.capturedAt.localeCompare(b.capturedAt));
 const latest = () => { const s = saved(); return S.pinned && s.find(v => v.id === S.pinned) || s[s.length - 1]; };
 const tot = v => totals(v.items, v.rates, opts());
-LG.init({ S: () => S, persist: () => persist(), esc, shell: b => shell(b), sheet: h => sheet(h), toast: t => toast(t), render: () => render(), route: () => route, uid, today });
-ZK.init({ S: () => S, persist: () => persist(), money: (m, c) => money(m, c), esc, shell: b => shell(b), go: r => go(r), sheet: h => sheet(h), toast: t => toast(t), uid, today, saved: () => saved(), latest: () => latest(), render: () => render(), route: () => route });
+const ctx = { S: () => S, persist: () => persist(), money: (m, c) => money(m, c), esc, shell: b => shell(b), go: r => go(r), sheet: h => sheet(h), toast: t => toast(t), uid, today, saved: () => saved(), latest: () => latest(), render: () => render(), route: () => route };
+ZK.init(ctx); INS.init(ctx); LG.init(ctx);
 
 /* ---------------- Rates ---------------- */
 async function fetchRates(showMsg) {
@@ -146,10 +147,11 @@ const CATICON = { 'Cash and bank': '<rect x="3" y="6" width="18" height="12" rx=
   'Home and property loans': '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-6h6v6"/>', 'Vehicle loans': '<path d="M5 16v-5l2-5h10l2 5v5"/><circle cx="8" cy="16" r="1.5"/><circle cx="16" cy="16" r="1.5"/>', 'Personal and consumer credit': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>', 'Education loans': '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/>', 'Secured against assets': '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', 'Business borrowing': '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>', 'Personal dues and other': '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>' };
 const catIcon = (cat, cls = '') => `<span class="ti ${cls}" aria-hidden="true">${CATICON[cat] ? `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${CATICON[cat]}</svg>` : esc(cat[0])}</span>`;
 const ICONS = {
+  ins: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   zakat: '<path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/>',
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', versions: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', add: '<path d="M12 5v14M5 12h14"/>',
   rates: '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>', settings: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>' };
-const navItems = () => [['home', 'Home'], ['versions', 'History'], ['add', 'Update values'], ...(ZK.enabled() ? [['zakat', 'Zakat']] : []), ['settings', 'More']];
+const navItems = () => [['home', 'Home'], ['versions', 'History'], ['add', 'Update values'], ['ins', 'Insurance'], ...(ZK.enabled() ? [['zakat', 'Zakat']] : []), ['settings', 'More']];
 const initial = () => (Cloud.user?.email || 'D')[0].toUpperCase();
 function syncBanner() { return Cloud.active && /^Not synced/.test(Cloud.status) ? `<div class="banner" id="syncbanner"><span class="sp">${esc(Cloud.status)}. Your latest changes are not saved to the cloud yet.</span><button class="btn gold" data-act="syncnow">Retry</button></div>` : ''; }
 function shell(body) {
@@ -194,7 +196,7 @@ function home() {
   if (!cur) return shell(`${topHeader(null)}${backupNote()}${draftBar()}${onboard()}`);
   const prev = sv[sv.indexOf(cur) - 1], t = tot(cur);
   const nA = cur.items.filter(i => i.kind === 'asset').length, nL = cur.items.length - nA, ratio = t.assets ? Math.round(t.liabilities / t.assets * 100) : 0;
-  return shell(`${topHeader(cur)}${backupNote()}${draftBar()}
+  return shell(`${topHeader(cur)}${backupNote()}${INS.homeBanner()}${draftBar()}
   <section class="hero"><div class="row" style="align-items:flex-end"><div class="sp"><span class="lbl">Net worth</span><div class="big num">${money(t.net, 1)}</div><span class="exact num">${money(t.net)}</span></div>${spark(sv)}</div><div class="pillrow">${delta(cur, prev) || '<span style="color:#CFE3D8;font-size:13px">First version</span>'}</div></section>
   <div class="two2"><div class="stat"><span>Assets</span><b class="num a">${money(t.assets, 1)}</b><small>${plural(nA, 'asset', 'assets')}</small></div><div class="stat"><span>Liabilities</span><b class="num l">${money(t.liabilities, 1)}</b><small>${plural(nL, 'liability', 'liabilities')}</small><small>Debt/asset ${ratio}%</small></div></div>
   <button class="btn block" data-act="updnow">Update values</button>
@@ -428,7 +430,7 @@ function startEdit(v, copyFrom) {
 function render() {
   const app = $('#app'); document.documentElement.dataset.theme = S?.settings.theme || 'auto';
   if (!S && !['setpw', 'reckey', 'cloudsetup', 'cloudlock', 'welcome', 'lock'].includes(route)) route = 'welcome';
-  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, versions, edit: editor, rates, settings, 'set-display': setDisplay, 'set-cats': setCats, 'set-data': setData, 'set-modules': setModules, 'set-security': setSecurity, 'set-sync': setSync, zakat: ZK.screen, logins: LG.screen, zplan: ZK.planScreen, compare: () => compare(W?.a, W?.b) }[route] || home)();
+  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, versions, edit: editor, rates, settings, 'set-display': setDisplay, 'set-cats': setCats, 'set-data': setData, 'set-modules': setModules, 'set-security': setSecurity, 'set-sync': setSync, zakat: ZK.screen, ins: INS.screen, logins: LG.screen, zplan: ZK.planScreen, compare: () => compare(W?.a, W?.b) }[route] || home)();
   if (route === 'compare') { /* uses W as scratch */ }
 }
 const pwScore = p => Math.min(4, (p.length >= 8) + (p.length >= 12) + (/[A-Z]/.test(p) && /[a-z]/.test(p)) + (/\d/.test(p) && /[^A-Za-z0-9]/.test(p)));
@@ -477,6 +479,7 @@ document.addEventListener('click', async e => {
   if (el.tagName === 'A') e.preventDefault();
   try {
     if (a[0] === 'z' && await ZK.click(a, el, e)) return;
+    if (a[0] === 'i' && await INS.click(a, el, e)) return;
     if (a.startsWith('lg') && await LG.click(a, el)) return;
     switch (a) {
       case 'google': if (!configured()) { toast('Cloud sync is not set up in this build yet. Use "this device only".'); break; } el.disabled = true; await Cloud.signIn(); break;
@@ -503,7 +506,7 @@ document.addEventListener('click', async e => {
       case 'usekey': $('#lbl').textContent = 'Recovery key'; $('#pw').type = 'text'; $('#pw').value = ''; el.parentElement.innerHTML = ''; $('.full button[data-act=unlock],.full button[data-act=cloudunlock]').dataset.act = Cloud.user && route === 'cloudlock' ? 'cloudunlockkey' : 'unlockkey'; break;
       case 'unlockkey': await doUnlock(true); break;
       case 'restore': pick(t => { restoreText = t; promptSheet('Restore backup', 'Backup password', 'Restore', 'dorestore'); }); break;
-      case 'dorestore': try { S = await Vault.restoreBackup(restoreText, $('#pw').value, false); S.rates ||= DEFAULT_RATES(); ZK.setDefaults(S); sheet(''); unlockedAt = Date.now(); go('home'); } catch { $('#err').textContent = 'Wrong password or invalid backup.'; } break;
+      case 'dorestore': try { S = await Vault.restoreBackup(restoreText, $('#pw').value, false); S.rates ||= DEFAULT_RATES(); ZK.setDefaults(S); INS.setDefaults(S); sheet(''); unlockedAt = Date.now(); go('home'); } catch { $('#err').textContent = 'Wrong password or invalid backup.'; } break;
       case 'nav': { const k = el.dataset.k; if (k === 'add') { if (route === 'edit') return openItem(); const l = latest(); startEdit(null, l); if (!l) openItem(); return; } go(k); break; }
       case 'starter': { const n = el.dataset.k; picked.has(n) ? picked.delete(n) : picked.add(n); render(); break; }
       case 'startgo': { startEdit(null, null); W.items = STARTERS.filter(([n]) => picked.has(n)).map(([, k, c, sub, nm]) => mkItem(k, c, sub, undefined, { starter: true })); W.name = ''; render(); break; }
@@ -581,7 +584,7 @@ document.addEventListener('touchend', e => { if (gy != null && e.changedTouches[
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.enter) document.querySelector('[data-act=unlock],[data-act=unlockkey],[data-act=cloudunlock],[data-act=cloudunlockkey]')?.click(); });
 document.addEventListener('input', e => {
   const t = e.target;
-  ZK.input(t);
+  ZK.input(t); INS.input(t);
   if (t.id === 'pw1') $('#meter').style.width = pwScore(t.value) * 25 + '%', $('#meter').style.background = ['#B45309', '#B45309', '#E3B450', '#4FA37C', '#7fe0b0'][pwScore(t.value)];
   if ('q' in t.dataset && F) { F.q = t.value; $('#qres').innerHTML = itemPick(); return; }
   if (t.dataset.f && F) { F[t.dataset.f] = t.value; const k = t.dataset.f; if (['cat', 'sub', 'cur', 'purity', 'liq', 'owner'].includes(k)) { if (k === 'cat') { F.sub = ''; } if (k === 'sub') { const s = spec(F.kind, F.cat, F.sub); F.liq = s?.liq; } refreshItemSheet(); } else if ($('#prev')) $('#prev').textContent = (F.kind === 'liability' ? '-' : '') + fmt(itemValue(compileItem(), W.rates)); }
@@ -595,6 +598,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   const t = e.target;
   if (await ZK.change(t)) return;
+  if (await INS.change(t)) return;
   if (t.dataset.imp === 'target' && IMP) { IMP.target = t.value; }
   if (t.dataset.pin) { S.pinned = t.value; await persist(); render(); }
   if (t.dataset.set) { S.settings[t.dataset.set] = t.value; await persist(); render(); }
@@ -608,7 +612,7 @@ async function doUnlock(isKey) {
   if (Date.now() < f.until) return $('#err').textContent = `Too many attempts. Try again in ${Math.ceil((f.until - Date.now()) / 1000)}s.`;
   try {
     S = await Vault.unlock($('#pw').value, isKey); localStorage.removeItem('wfail');
-    S.settings.hiddenCats ||= []; S.rates ||= DEFAULT_RATES(); ZK.setDefaults(S); unlockedAt = Date.now();
+    S.settings.hiddenCats ||= []; S.rates ||= DEFAULT_RATES(); ZK.setDefaults(S); INS.setDefaults(S); unlockedAt = Date.now();
     go(route === 'lock' || route === 'welcome' ? 'home' : route);
   } catch {
     f.n++; if (f.n >= 5) f.until = Date.now() + (f.n >= 10 ? 300e3 : 30e3); localStorage.setItem('wfail', JSON.stringify(f));
@@ -626,11 +630,11 @@ async function doCloudUnlock(isKey) {
   const el = $('.full button.gold'); if (el) { el.disabled = true; el.textContent = 'Syncing…'; }
   try {
     S = newState(); S.versions = []; Cloud.revs = {}; Cloud.sent = {}; await Cloud.pull(S);
-    S.settings.hiddenCats ||= []; S.rates ||= DEFAULT_RATES(); ZK.setDefaults(S); Cloud.active = true; unlockedAt = Date.now(); Cloud.set('Synced');
+    S.settings.hiddenCats ||= []; S.rates ||= DEFAULT_RATES(); ZK.setDefaults(S); INS.setDefaults(S); Cloud.active = true; unlockedAt = Date.now(); Cloud.set('Synced');
     go('home');
   } catch (err) { console.error(err); Vault.lock(); S = null; $('#err').textContent = 'Could not load your data: ' + err.message; if (el) { el.disabled = false; el.textContent = 'Unlock'; } }
 }
-function lockNow() { Vault.lock(); S = null; W = null; ZK.reset(); LG.reset(); sheet(''); if (Cloud.active) { Cloud.active = false; route = 'cloudlock'; $('#app').innerHTML = cloudlock(); } else { route = 'lock'; $('#app').innerHTML = lock(); } }
+function lockNow() { Vault.lock(); S = null; W = null; ZK.reset(); INS.reset(); LG.reset(); sheet(''); if (Cloud.active) { Cloud.active = false; route = 'cloudlock'; $('#app').innerHTML = cloudlock(); } else { route = 'lock'; $('#app').innerHTML = lock(); } }
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) { hiddenAt = Date.now(); if (S && Cloud.active) Cloud.flush(S); }
   else if (S && hiddenAt && Date.now() - hiddenAt > 300e3) lockNow();
@@ -640,7 +644,7 @@ Cloud.onNotice = t => toast(t);
 Cloud.onStatus = t => { const e = $('#syncstat'); if (e) e.textContent = t; if (S && !['edit', 'compare'].includes(route) && !$('.sheet') && (/^Not synced/.test(t) !== !!$('#syncbanner'))) render(); };
 addEventListener('pagehide', () => { if (S && Cloud.active) Cloud.flush(S); });
 addEventListener('online', () => { if (S && Cloud.active && /^Not synced/.test(Cloud.status)) Cloud.flush(S); });
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== route && S && ['home', 'versions', 'rates', 'settings', 'zakat', 'set-display', 'set-cats', 'set-data', 'set-security', 'set-sync', 'set-modules'].includes(h)) { route = h; render(); } });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== route && S && ['home', 'versions', 'rates', 'settings', 'zakat', 'ins', 'set-display', 'set-cats', 'set-data', 'set-security', 'set-sync', 'set-modules'].includes(h)) { route = h; render(); } });
 
 (async () => {
   navigator.storage?.persist?.();
