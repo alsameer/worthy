@@ -93,15 +93,15 @@ function onboard() {
   <div class="two2" style="margin-top:10px"><button class="btn ghost" data-act="ximport">Import from Excel</button><button class="btn ghost" data-act="sample">Try sample data</button></div>
   <p class="mut" style="margin:12px 0 0;text-align:center"><a href="#" data-act="xltemplate">Download the Excel template</a> to fill in offline.</p></section>`;
 }
-const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="none" stroke="#006845" stroke-width="9"/><path d="M32 10a22 22 0 0 1 22 22" fill="none" stroke="#E3B450" stroke-width="9" stroke-linecap="round"/></svg>`;
+const LOGO = `<img class="std" src="brand/logo-mark.svg" alt=""><img class="rev" src="brand/logo-mark-reverse.svg" alt="">`;
 const logo = `<span class="logo">${LOGO}</span>`;
 function aboutSheet() {
   const pts = [['Track what you own and owe', 'Pick from simple lists with Indian asset types. ₹ is the base currency.'], ['Save dated versions', 'Watch your net worth move from one version to the next.'], ['Private by design', 'Sync with Google or stay device-only. Data is encrypted before it is stored.']];
-  return `<div class="grab"></div><div class="about"><div class="row"><span class="logo">${LOGO}</span><div class="sp"><b class="wm2">Worthy</b><div class="gold-t">Know Your Worth. Make It Worthy.</div></div><button class="btn ghost" data-act="closesheet" aria-label="Close">✕</button></div>
+  return `<div class="grab"></div><div class="about"><div class="row"><span class="logo">${LOGO}</span><div class="sp"><b class="wordmark">Worthy</b><div class="gold-t">Know Your Worth. Make It Worthy.</div></div><button class="btn ghost" data-act="closesheet" aria-label="Close">✕</button></div>
   <ul>${pts.map(([h, d]) => `<li><b>${h}</b><span>${d}</span></li>`).join('')}</ul><p class="mut" style="margin:14px 0 0">Manual entry only. No bank or broker links. Version ${APP_VERSION}.</p></div>`;
 }
 function welcome() {
-  return `<div class="full wide"><div class="split"><div class="brandrow">${logo}<span class="wm">Worthy</span></div>
+  return `<div class="full wide"><div class="split"><div class="brandrow lockup">${logo}<span class="wordmark">Worthy</span></div>
   <div><h1 class="hl">Know Your Worth.<br><span>Make It Worthy.</span></h1>
   <p class="lead">Everything you own and owe, saved as dated versions. Manual entry, no bank links.</p></div>
   <div class="ctas"><button class="pill white" data-act="google"><span class="g">G</span>Continue with Google</button>
