@@ -100,12 +100,13 @@ function onboard() {
 }
 const LOGO = `<img class="std" src="brand/logo-mark.svg" alt=""><img class="rev" src="brand/logo-mark-reverse.svg" alt="">`;
 const logo = `<span class="logo">${LOGO}</span>`;
+const LOGOFULL = `<span class="logo lw"><img class="std" src="brand/logo-full.png" alt="Worthy"><img class="rev" src="brand/logo-full-reverse.png" alt="Worthy"></span>`;
 const aboutBody = () => {
   const sv = S ? S.versions.filter(v => v.status === 'saved') : [], items = S ? S.versions.reduce((a, v) => a + v.items.length, 0) : 0;
   const mode = !S ? '' : S.demo ? 'Demo (nothing is saved)' : Cloud.active ? 'Google sync, encrypted before upload' : 'Device-only, encrypted on this device';
   const sec = (h, rows) => `<section class="ab"><h3>${h}</h3>${rows}</section>`;
   const li = (h, d) => `<li><b>${h}</b><span>${d}</span></li>`;
-  return `<div class="abhero"><span class="logo">${LOGO}</span><div><b class="wordmark">Worthy</b><div class="gold-t">Know Your Worth. Make It Worthy.</div><div class="mut">Version ${APP_VERSION}</div></div></div>
+  return `<div class="abhero">${LOGOFULL}<div><div class="gold-t">Know Your Worth. Make It Worthy.</div><div class="mut">Version ${APP_VERSION}</div></div></div>
   <p class="lead2">Worthy is a simple, private net worth tracker. You type what you own and owe, save it as a dated version, and watch your net worth move over time. Nothing is pulled from banks or brokers.</p>
   ${sec('How it works', `<ol class="steps"><li><b>Add items</b> from simple lists: Indian asset types, loans and foreign holdings. ₹ is the base currency.</li><li><b>Save a version</b> with a name and an as-of date. Update the latest one, or keep each month as its own version.</li><li><b>Compare</b> any two versions, see what changed and how your money is spread out.</li></ol>`)}
   ${sec('What is inside', `<ul class="feat">${li('Net worth and allocation', 'By category and by how quickly you can get to the money.')}${li('Versions and history', 'Overwrite, save as new, or keep a draft. The last 5 overwritten states are kept for undo.')}${li('Zakat (optional)', 'Rules by school, nisab, plans and payments. Turn it on in More > Optional modules.')}${li('Insurance and important logins', 'Policies, renewals and nominees, plus an encrypted address book of your key accounts. No documents are stored; you add a link to your own Drive or OneDrive.')}${li('Excel import and export', 'Fill a template offline, or export any version.')}${li('Currencies and rates', 'Add the currencies you hold. Live gold, silver and currency rates are fetched only when you ask.')}</ul>`)}
@@ -136,7 +137,7 @@ function maybeAsk() {
 }
 function setAbout() { return shell(`${subTop('About Worthy')}<div class="card about">${aboutBody()}</div>`); }
 function welcome() {
-  return `<div class="full wide"><div class="split"><div class="brandrow lockup">${logo}<span class="wordmark">Worthy</span></div>
+  return `<div class="full wide"><div class="split"><div class="brandrow lockup">${LOGOFULL}</div>
   <div><h1 class="hl">Know Your Worth.<br><span>Make It Worthy.</span></h1>
   <p class="lead">Everything you own and owe, saved as dated versions. Manual entry, no bank links.</p></div>
   <div class="ctas"><button class="pill white" data-act="google"><span class="g">G</span>Continue with Google</button>
@@ -210,7 +211,7 @@ function shell(body) {
   const nm = Cloud.active ? esc((Cloud.user.email || '').split('@')[0]) : S.demo ? 'Demo' : 'Device-only', sub = Cloud.active ? 'Signed in with Google' : S.demo ? 'Nothing is saved' : 'Encrypted on this device';
   const user = `<button class="usr" data-act="acct" aria-label="Account menu"><span class="av">${esc(Cloud.active ? initial() : 'D')}</span><span><b>${nm}</b><small>${sub}</small></span></button>`;
   const demo = S.demo ? `<div class="banner"><span class="sp"><b>Demo.</b> Nothing here is saved. Set a password to keep your own data.</span><button class="btn gold" data-act="device">Set up</button></div>` : '';
-  return `<div class="shell ${S.settings.blur ? 'blur' : ''} ${route === 'edit' ? 'editing' : ''} ${route === 'compare' ? 'narrow' : ''}"><nav class="nav" aria-label="Main"><div class="brand">${logo}<span><b>Worthy</b><small>Know Your Worth. Make It Worthy.</small></span></div>${navItems().map(([k, l]) => `<button data-act="nav" data-k="${k}" class="${k === 'add' ? 'add' + (route === 'edit' ? ' on' : '') : cur === k ? 'on' : ''}" aria-label="${l}"${(k === 'add' ? route === 'edit' : cur === k) ? ' aria-current="page"' : ''}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k === 'add' ? 2.4 : 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg><span class="lb">${l}</span></button>`).join('')}<span class="sp"></span>${user}</nav><main class="main">${demo}${syncBanner()}${body}</main></div>`;
+  return `<div class="shell ${S.settings.blur ? 'blur' : ''} ${route === 'edit' ? 'editing' : ''} ${route === 'compare' ? 'narrow' : ''}"><nav class="nav" aria-label="Main"><div class="brand"><span>${LOGOFULL}<small>Know Your Worth. Make It Worthy.</small></span></div>${navItems().map(([k, l]) => `<button data-act="nav" data-k="${k}" class="${k === 'add' ? 'add' + (route === 'edit' ? ' on' : '') : cur === k ? 'on' : ''}" aria-label="${l}"${(k === 'add' ? route === 'edit' : cur === k) ? ' aria-current="page"' : ''}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k === 'add' ? 2.4 : 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg><span class="lb">${l}</span></button>`).join('')}<span class="sp"></span>${user}</nav><main class="main">${demo}${syncBanner()}${body}</main></div>`;
 }
 function ratesStrip(items) {
   const r = S.rates;
@@ -527,7 +528,7 @@ function render() {
   if (S && off[route]) route = 'home';
   const app = $('#app'); document.documentElement.dataset.theme = S?.settings.theme || 'auto';
   if (!S && !['setpw', 'reckey', 'cloudsetup', 'cloudlock', 'welcome', 'lock', 'inherit'].includes(route)) route = 'welcome';
-  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, versions, edit: editor, rates, settings, 'set-display': setDisplay, 'set-cats': setCats, 'set-currency': setCurrency, 'set-about': setAbout, 'set-data': setData, 'set-modules': setModules, 'set-privacy': setPrivacy, 'set-iam': IAM.screen, inherit: () => IAM.inheritScreen(logo), 'set-security': setSecurity, 'set-sync': setSync, zakat: ZK.screen, ins: INS.screen, logins: LG.screen, zplan: ZK.planScreen, compare: () => compare(W?.a, W?.b) }[route] || home)();
+  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, versions, edit: editor, rates, settings, 'set-display': setDisplay, 'set-cats': setCats, 'set-currency': setCurrency, 'set-about': setAbout, 'set-data': setData, 'set-modules': setModules, 'set-privacy': setPrivacy, 'set-iam': IAM.screen, inherit: () => IAM.inheritScreen(LOGOFULL), 'set-security': setSecurity, 'set-sync': setSync, zakat: ZK.screen, ins: INS.screen, logins: LG.screen, zplan: ZK.planScreen, compare: () => compare(W?.a, W?.b) }[route] || home)();
   if (route === 'compare') { /* uses W as scratch */ }
   if (S) { Stats.view(route); const fe = { compare: 'compare', rates: 'rates', ins: 'insurance', logins: 'logins' }[route]; if (fe) Stats.feat(fe); maybeAsk(); }
 }

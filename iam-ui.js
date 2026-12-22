@@ -107,7 +107,7 @@ export async function inheritLoad() {
   H.phase = 'loading'; try { H.grants = await Cloud.rpc('iam_contact_grants') || []; H.phase = 'list'; } catch (e) { H.err = friendly(e); H.phase = 'list'; }
 }
 export function inheritScreen(logo) {
-  const head = `<div class="brandrow lockup">${logo}<span class="wordmark">Worthy</span></div><h1>Open shared records</h1>`;
+  const head = `<div class="brandrow lockup">${logo}</div><h1>Open shared records</h1>`;
   if (!Cloud.user) return wrapPage(head, `<p class="mut">Someone you know chose to let you open their Worthy records if they stopped using it. Sign in with the Google account they named. You will also need the access code they gave you.</p><button class="pill white" data-act="iamsignin"><span class="g">G</span>Continue with Google</button>`);
   if (H.phase === 'loading' || H.phase === 'start') return wrapPage(head, `<p class="mut">Checking…</p>`);
   if (H.view) return wrapPage(head, viewHtml(), true);
