@@ -221,3 +221,4 @@ button.av{border:0;cursor:pointer}button.av:hover{background:#2a7059}
 @media(min-width:900px){.zsplit{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:18px;align-items:start}.zsplit .zl{display:flex;flex-direction:column;grid-template-columns:none}.zdet{display:block}.vc.sel{border-color:var(--g);box-shadow:0 0 0 2px var(--g) inset}}
 .zdh{margin-bottom:10px}
 .vlist.zl{display:flex;flex-direction:column}
+@media(max-width:520px){.zs i{flex:none;width:26px;height:26px}}
