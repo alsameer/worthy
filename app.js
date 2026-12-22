@@ -8,12 +8,14 @@ import * as ZK from './zakat-ui.js';
 import * as INS from './insurance-ui.js';
 import * as LG from './logins-ui.js';
 import * as IAM from './iam-ui.js';
+import { flag, onFlags } from './flags.js';
+import { Stats } from './stats.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Math.random().toString(36).slice(2, 10);
 const today = () => new Date().toISOString().slice(0, 10);
-const APP_VERSION = '1.2';
+const APP_VERSION = '1.3';
 const dt = iso => { const d = new Date(iso + 'T00:00:00'); return isNaN(d) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 const COLORS = ['#006845', '#E3B450', '#06392A', '#4FA37C', '#B45309', '#8CC9A9', '#C9962B', '#2F7F5E', '#D98B4B', '#A8D5BD', '#7A6A2E', '#5C6F66', '#3E8E6D', '#F0C860'];
@@ -37,6 +39,8 @@ const latest = () => { const s = saved(); return S.pinned && s.find(v => v.id ==
 const tot = v => totals(v.items, v.rates, opts());
 const ctx = { S: () => S, persist: () => persist(), money: (m, c) => money(m, c), esc, shell: b => shell(b), go: r => go(r), sheet: h => sheet(h), toast: t => toast(t), uid, today, saved: () => saved(), latest: () => latest(), render: () => render(), route: () => route };
 ZK.init(ctx); INS.init(ctx); LG.init(ctx); IAM.init(ctx);
+Stats.init({ version: APP_VERSION, mode: () => (Cloud.active ? 'cloud' : 'device'), versions: () => (S ? S.versions.filter(v => v.status === 'saved').length : 0), zakat: () => ZK.enabled() });
+onFlags(() => { if (S && !['edit', 'compare'].includes(route) && !$('.sheet')) render(); });
 
 /* ---------------- Rates ---------------- */
 async function fetchRates(showMsg) {
@@ -91,7 +95,7 @@ function onboard() {
   return `<section class="card onb">${S.settings.onboarding ? '<span class="step">Step 3 of 3</span>' : ''}<h2>What do you have?</h2><p class="mut" style="margin:4px 0 12px">Tick what applies. You then type one amount for each and save your first version.</p>
   <div class="chipsel">${STARTERS.map(([n]) => `<button class="selchip ${picked.has(n) ? 'on' : ''}" data-act="starter" data-k="${esc(n)}" aria-pressed="${picked.has(n)}">${picked.has(n) ? '✓ ' : ''}${esc(n)}</button>`).join('')}</div>
   <button class="btn block" style="margin-top:14px" data-act="startgo" ${picked.size ? '' : 'disabled'}>Enter amounts (${picked.size})</button>
-  <div class="two2" style="margin-top:10px"><button class="btn ghost" data-act="ximport">Import from Excel</button><button class="btn ghost" data-act="sample">Try sample data</button></div>
+  <div class="two2" style="margin-top:10px">${flag('excel') ? '<button class="btn ghost" data-act="ximport">Import from Excel</button>' : ''}<button class="btn ghost" data-act="sample">Try sample data</button></div>
   <p class="mut" style="margin:12px 0 0;text-align:center"><a href="#" data-act="xltemplate">Download the Excel template</a> to fill in offline.</p></section>`;
 }
 const LOGO = `<img class="std" src="brand/logo-mark.svg" alt=""><img class="rev" src="brand/logo-mark-reverse.svg" alt="">`;
@@ -105,13 +109,30 @@ const aboutBody = () => {
   <p class="lead2">Worthy is a simple, private net worth tracker. You type what you own and owe, save it as a dated version, and watch your net worth move over time. Nothing is pulled from banks or brokers.</p>
   ${sec('How it works', `<ol class="steps"><li><b>Add items</b> from simple lists: Indian asset types, loans and foreign holdings. ₹ is the base currency.</li><li><b>Save a version</b> with a name and an as-of date. Update the latest one, or keep each month as its own version.</li><li><b>Compare</b> any two versions, see what changed and how your money is spread out.</li></ol>`)}
   ${sec('What is inside', `<ul class="feat">${li('Net worth and allocation', 'By category and by how quickly you can get to the money.')}${li('Versions and history', 'Overwrite, save as new, or keep a draft. The last 5 overwritten states are kept for undo.')}${li('Zakat (optional)', 'Rules by school, nisab, plans and payments. Turn it on in More > Optional modules.')}${li('Insurance and important logins', 'Policies, renewals and nominees, plus an encrypted address book of your key accounts. No documents are stored; you add a link to your own Drive or OneDrive.')}${li('Excel import and export', 'Fill a template offline, or export any version.')}${li('Currencies and rates', 'Add the currencies you hold. Live gold, silver and currency rates are fetched only when you ask.')}</ul>`)}
-  ${sec('Privacy and security', `<ul class="feat">${li('Encrypted before it is stored', 'AES-256-GCM, with a key made from your password or sync passphrase. The password is never stored or sent.')}${li('Two ways to use it', 'Device-only needs no account. Google sign-in syncs only ciphertext, so neither Google nor Worthy can read your numbers.')}${li('You hold the keys', 'Without your password or recovery key nobody can recover your data, including us.')}${li('Where outside data comes from', 'Only when you tap Fetch: currency from Frankfurter (ECB) and gold, silver and platinum spot prices from gold-api.com.')}</ul>`)}
+  ${sec('Privacy and security', `<ul class="feat">${li('Encrypted before it is stored', 'AES-256-GCM, with a key made from your password or sync passphrase. The password is never stored or sent.')}${li('Two ways to use it', 'Device-only needs no account. Google sign-in syncs only ciphertext, so neither Google nor Worthy can read your numbers.')}${li('Optional usage stats', 'Off unless you turn them on in More. Anonymous, no amounts or names, and you can delete them any time.')}${li('You hold the keys', 'Without your password or recovery key nobody can recover your data, including us.')}${li('Where outside data comes from', 'Only when you tap Fetch: currency from Frankfurter (ECB) and gold, silver and platinum spot prices from gold-api.com.')}</ul>`)}
   ${sec('Tips', `<ul class="feat">${li('Install it', 'Use your browser’s Add to Home Screen or Install to run Worthy like an app.')}${li('Keyboard (desktop)', 'In the editor, Enter or Tab moves to the next amount. N adds an item, Ctrl or Cmd + S saves, Esc closes a sheet.')}</ul>`)}
   ${S ? sec('Your data on this device', `<p class="mut" style="margin:0">${plural(sv.length, 'saved version', 'saved versions')} · ${plural(items, 'item', 'items')} across all versions<br>${esc(mode)}</p>`) : ''}
   <p class="mut" style="margin:14px 0 0"><a href="brand.html">Brand and style guide</a> · Manual entry only. No bank or broker links.</p>`;
 };
 function aboutSheet() {
   return `<div class="grab"></div><div class="row"><h2 class="sp">About Worthy</h2><button class="btn ghost" data-act="closesheet" aria-label="Close">✕</button></div><div class="about">${aboutBody()}</div>`;
+}
+const STAT_LIST = '<ul class="feat"><li>Which screens you use and roughly how long (rounded to 10 seconds a day)</li><li>Your country, worked out by the server. Your IP address is not stored</li><li>Cloud or device-only, app version, language, online or offline launch</li><li>How many versions you hold (as a range) and how many saves you made</li><li>Whether Zakat is switched on and which tools you used, as yes or no</li></ul><p class="mut">Never sent: amounts, item or version names, email, or anything you type.</p>';
+function setPrivacy() {
+  const on = Stats.on;
+  return shell(`${subTop('Privacy and usage stats')}<div class="card"><h3>Share anonymous usage stats</h3><p class="mut" style="margin-top:0">Optional and off by default. Worthy works the same either way. Stats use a random number made on this device, not linked to your email or Google account.</p>${STAT_LIST}
+  <div class="row" style="flex-wrap:wrap"><button class="btn ${on ? 'sec' : ''}" data-act="${on ? 'statsoff' : 'statson'}">${on ? 'Stop sharing and delete my stats' : 'Share anonymous stats'}</button><button class="btn ghost" data-act="statsview">See what would be sent</button></div>
+  <p class="mut">You can switch this off at any time. Turning it off deletes the stats stored under this device's random number. Stats are kept for 90 days, then only combined totals remain.</p></div>
+  <div class="card"><h3>Other network use</h3><p class="mut" style="margin:0">The app checks which features are enabled when it opens. That request contains no data about you. Live rates are fetched only when you tap Fetch.</p></div>`);
+}
+function statsPrompt() {
+  return `<div class="grab"></div><h2>Help improve Worthy?</h2><p class="mut">Share anonymous usage stats: which screens are used, for how long, and your country. Never amounts, names or your email. Optional, and you can switch it off any time in More, Privacy and usage stats.</p>${STAT_LIST}
+  <button class="btn block" data-act="statson">Share anonymous stats</button><br><button class="btn sec block" data-act="statsno">No thanks</button>`;
+}
+let askTimer = null;
+function maybeAsk() {
+  if (askTimer || route !== 'home' || !S || S.demo || S.settings.onboarding || Stats.asked || !flag('usage_stats')) return;
+  askTimer = setTimeout(() => { askTimer = null; if (route === 'home' && S && !Stats.asked && !$('.sheet') && flag('usage_stats')) sheet(statsPrompt()); }, 1500);
 }
 function setAbout() { return shell(`${subTop('About Worthy')}<div class="card about">${aboutBody()}</div>`); }
 function welcome() {
@@ -166,7 +187,7 @@ const ICONS = {
   zakat: '<path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/>',
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', versions: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', add: '<path d="M12 5v14M5 12h14"/>',
   rates: '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>', settings: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>' };
-const navItems = () => [['home', 'Home'], ['versions', 'History'], ['add', 'Update values'], ['ins', 'Insurance'], ...(ZK.enabled() ? [['zakat', 'Zakat']] : []), ['settings', 'More']];
+const navItems = () => [['home', 'Home'], ['versions', 'History'], ['add', 'Update values'], ...(flag('insurance') ? [['ins', 'Insurance']] : []), ...(ZK.enabled() ? [['zakat', 'Zakat']] : []), ['settings', 'More']];
 const initial = () => (Cloud.user?.email || 'D')[0].toUpperCase();
 function syncBanner() { return Cloud.active && /^Not synced/.test(Cloud.status) ? `<div class="banner" id="syncbanner"><span class="sp">${esc(Cloud.status)}. Your latest changes are not saved to the cloud yet.</span><button class="btn gold" data-act="syncnow">Retry</button></div>` : ''; }
 const isSet = r => r === 'settings' || r.startsWith('set-') || r === 'rates' || r === 'logins';
@@ -174,11 +195,12 @@ const setRows = () => [['rates', 'Rates', S.rates.fetchedAt ? 'Gold, silver, cur
   ['set-currency', 'Currency', plural(CURRENCIES.length, 'currency', 'currencies') + ' · base INR'],
   ['set-display', 'Display', (S.settings.fmt === 'in' ? 'Indian' : 'International') + ' numbers · ' + ({ light: 'light', dark: 'dark' }[S.settings.theme] || 'auto theme') + (S.settings.blur ? ' · amounts hidden' : '')],
   ['set-cats', 'Categories', 'Choose what shows when you add an item'],
-  ['logins', 'Important logins', LG.count() ? LG.count() + ' saved · encrypted' : 'Bank, insurance, demat and other accounts'],
+  ...(flag('logins') ? [['logins', 'Important logins', LG.count() ? LG.count() + ' saved · encrypted' : 'Bank, insurance, demat and other accounts']] : []),
   ...(Cloud.active && IAM.visible() ? [['set-iam', 'Inactive Account Manager', IAM.summary()]] : []),
-  ['set-modules', 'Optional modules', ZK.enabled() ? 'Zakat is on' : 'Zakat is off'],
-  ['set-data', 'Excel import and export', 'Template, import, export a version'],
+  ...(flag('zakat') ? [['set-modules', 'Optional modules', ZK.enabled() ? 'Zakat is on' : 'Zakat is off']] : []),
+  ...(flag('excel') ? [['set-data', 'Excel import and export', 'Template, import, export a version']] : []),
   ...(Cloud.active ? [['set-sync', 'Google sync and security', esc(Cloud.status || 'Synced')]] : [['set-security', 'Security and backup', !S.settings.lastBackup || Date.now() - new Date(S.settings.lastBackup) > 30 * 864e5 ? 'Backup due' : 'Encrypted on this device'], ['set-sync', 'Google sync', 'Sync across devices']]),
+  ['set-privacy', 'Privacy and usage stats', Stats.on ? 'Sharing anonymous stats' : 'Off. Nothing is shared'],
   ['set-about', 'About Worthy', 'Version ' + APP_VERSION + ' · how it works, privacy']];
 const srow = (k, t, sub, on) => `<button class="srow ${on ? 'on' : ''}" data-act="nav" data-k="${k}"><span class="sp"><b>${t}</b><small>${sub}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
 function setList() { const act = route === 'settings' ? 'set-display' : route; return `<h1 class="topbar mhd">More</h1><div class="slist">${setRows().map(([k, t, sub]) => srow(k, t, sub, k === act)).join('')}</div>`; }
@@ -238,14 +260,14 @@ function nextSteps(cur) {
   if (!st.length) return '';
   return `<section class="card"><h3>What to do next</h3>${st.map(([t, d, a, k]) => `<button class="srow nx" data-act="${a}"${k ? ` data-k="${k}"` : ''}><span class="sp"><b>${t}</b><small>${d}</small></span><span class="chev" aria-hidden="true">›</span></button>`).join('')}</section>`;
 }
-const zakatCard = () => !ZK.enabled() && !S.settings.zakatDismissed ? `<div class="card zprompt"><div class="sp"><b>Calculate Zakat on your net worth?</b><div class="mut">Optional. Rules follow your school, and you can turn it off any time.</div></div><button class="btn sec" data-act="nav" data-k="set-modules">Set up</button><button class="ib" data-act="zdismiss" aria-label="Dismiss">✕</button></div>` : '';
+const zakatCard = () => flag('zakat') && !ZK.enabled() && !S.settings.zakatDismissed ? `<div class="card zprompt"><div class="sp"><b>Calculate Zakat on your net worth?</b><div class="mut">Optional. Rules follow your school, and you can turn it off any time.</div></div><button class="btn sec" data-act="nav" data-k="set-modules">Set up</button><button class="ib" data-act="zdismiss" aria-label="Dismiss">✕</button></div>` : '';
 function home() {
   const sv = saved(), cur = latest();
   if (!cur) return shell(`${topHeader(null)}${backupNote()}${draftBar()}${onboard()}`);
   const prev = sv[sv.indexOf(cur) - 1], t = tot(cur);
   const nA = cur.items.filter(i => i.kind === 'asset').length, nL = cur.items.length - nA, ratio = t.assets ? Math.round(t.liabilities / t.assets * 100) : 0;
   const right = (sv.length >= 2 ? `<section class="card"><h3>Net worth across versions</h3><br>${trend(sv)}</section>` : '') + nextSteps(cur) + (prev ? moversCard(cur, prev) : '');
-  return shell(`${topHeader(cur)}${backupNote()}${INS.homeBanner()}${draftBar()}
+  return shell(`${topHeader(cur)}${backupNote()}${flag('insurance') ? INS.homeBanner() : ''}${draftBar()}
   <div class="homegrid"><div class="hcol">
   <section class="hero"><div class="row" style="align-items:flex-end"><div class="sp"><span class="lbl">Net worth</span><div class="big num">${money(t.net, 1)}</div><span class="exact num">${money(t.net)}</span></div>${spark(sv)}</div><div class="pillrow">${delta(cur, prev) || '<span style="color:#CFE3D8;font-size:13px">First version</span>'}</div></section>
   <div class="two2"><div class="stat"><span>Assets</span><b class="num a">${money(t.assets, 1)}</b><small>${plural(nA, 'asset', 'assets')}</small></div><div class="stat"><span>Liabilities</span><b class="num l">${money(t.liabilities, 1)}</b><small>${plural(nL, 'liability', 'liabilities')}</small></div></div>
@@ -487,7 +509,7 @@ async function doSave() {
     else S.versions.push({ id: uid(), name, asOf: SD.asOf || today(), status: SD.mode === 'draft' ? 'draft' : 'saved', notes: '', capturedAt: now, modifiedAt: now, items: W.items, rates: JSON.parse(JSON.stringify(W.rates)), history: [] });
     toast(SD.mode === 'draft' ? 'Draft saved' : 'Version saved');
   }
-  if (SD.mode !== 'draft') S.settings.onboarding = false;
+  if (SD.mode !== 'draft') { S.settings.onboarding = false; Stats.count(SD.mode === 'over' ? 'so' : 'sn'); }
   S.autosave = null; await persist(); sheet(''); W = null; go(SD.mode === 'draft' ? 'versions' : 'home');
 }
 const dirty = () => JSON.stringify(W.items) !== W.orig;
@@ -501,10 +523,13 @@ function startEdit(v, copyFrom, opt = {}) {
 /* ---------------- Render + events ---------------- */
 function render() {
   if (S) applyCustom(S.settings);
+  const off = { zakat: !flag('zakat'), zplan: !flag('zakat'), 'set-modules': !flag('zakat'), ins: !flag('insurance'), logins: !flag('logins'), 'set-data': !flag('excel') };
+  if (S && off[route]) route = 'home';
   const app = $('#app'); document.documentElement.dataset.theme = S?.settings.theme || 'auto';
   if (!S && !['setpw', 'reckey', 'cloudsetup', 'cloudlock', 'welcome', 'lock', 'inherit'].includes(route)) route = 'welcome';
-  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, versions, edit: editor, rates, settings, 'set-display': setDisplay, 'set-cats': setCats, 'set-currency': setCurrency, 'set-about': setAbout, 'set-data': setData, 'set-modules': setModules, 'set-security': setSecurity, 'set-sync': setSync, 'set-iam': IAM.screen, inherit: () => IAM.inheritScreen(logo), zakat: ZK.screen, ins: INS.screen, logins: LG.screen, zplan: ZK.planScreen, compare: () => compare(W?.a, W?.b) }[route] || home)();
+  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, versions, edit: editor, rates, settings, 'set-display': setDisplay, 'set-cats': setCats, 'set-currency': setCurrency, 'set-about': setAbout, 'set-data': setData, 'set-modules': setModules, 'set-privacy': setPrivacy, 'set-iam': IAM.screen, inherit: () => IAM.inheritScreen(logo), 'set-security': setSecurity, 'set-sync': setSync, zakat: ZK.screen, ins: INS.screen, logins: LG.screen, zplan: ZK.planScreen, compare: () => compare(W?.a, W?.b) }[route] || home)();
   if (route === 'compare') { /* uses W as scratch */ }
+  if (S) { Stats.view(route); const fe = { compare: 'compare', rates: 'rates', ins: 'insurance', logins: 'logins' }[route]; if (fe) Stats.feat(fe); maybeAsk(); }
 }
 const pwScore = p => Math.min(4, (p.length >= 8) + (p.length >= 12) + (/[A-Z]/.test(p) && /[a-z]/.test(p)) + (/\d/.test(p) && /[^A-Za-z0-9]/.test(p)));
 function download(name, text, type = 'application/json') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
@@ -539,7 +564,7 @@ async function doImport() {
 }
 function startImport() {
   pickXlsx(async (buf, name) => {
-    try { const r = await parseWorkbook(buf, uid); IMP = { ...r, file: name, mode: 'new', name: r.meta.name ? r.meta.name + ' (imported)' : suggestName(), asOf: /^\d{4}-\d{2}-\d{2}$/.test(r.meta.asOf) ? r.meta.asOf : today(), target: S.versions[0]?.id }; if (S.versions.some(v => v.name.toLowerCase() === IMP.name.toLowerCase())) IMP.name = suggestName(); sheet(importSheet()); }
+    try { const r = await parseWorkbook(buf, uid); IMP = { ...r, file: name, mode: 'new', name: r.meta.name ? r.meta.name + ' (imported)' : suggestName(), asOf: /^\d{4}-\d{2}-\d{2}$/.test(r.meta.asOf) ? r.meta.asOf : today(), target: S.versions[0]?.id }; if (S.versions.some(v => v.name.toLowerCase() === IMP.name.toLowerCase())) IMP.name = suggestName(); sheet(importSheet()); Stats.feat('excel_import'); }
     catch (e) { toast(e.message); }
   });
 }
@@ -617,10 +642,10 @@ document.addEventListener('click', async e => {
         <button class="btn sec block" data-act="vact" data-id="${id}" data-k="rename">Rename / change date</button><br><br>${ZK.versionMenu(v)}${v.status === 'saved' && saved().indexOf(v) > 0 ? `<button class="btn sec block" data-act="vact" data-id="${id}" data-k="cmpprev">Compare with previous</button><br><br>` : ''}<button class="btn sec block" data-act="vact" data-id="${id}" data-k="dup">Duplicate</button><br><br>
         ${v.status === 'saved' ? `<button class="btn sec block" data-act="vact" data-id="${id}" data-k="pin">${S.pinned === id ? 'Unpin from dashboard' : 'Pin to dashboard'}</button><br><br>` : ''}
         ${v.history?.length ? `<button class="btn sec block" data-act="vact" data-id="${id}" data-k="undo">Undo last overwrite (${v.history.length} kept)</button><br><br>` : ''}
-        <button class="btn sec block" data-act="vact" data-id="${id}" data-k="xlsx">Export to Excel</button><br><br><button class="btn warn block" data-act="vact" data-id="${id}" data-k="del">Delete</button>`); break; }
+        ${flag('excel') ? `<button class="btn sec block" data-act="vact" data-id="${id}" data-k="xlsx">Export to Excel</button><br><br>` : ''}<button class="btn warn block" data-act="vact" data-id="${id}" data-k="del">Delete</button>`); break; }
       case 'vact': { const v = S.versions.find(x => x.id === id), k = el.dataset.k;
         if (k === 'cmpprev') { const sv = saved(), i = sv.indexOf(v); W = { a: sv[i - 1].id, b: v.id }; sheet(''); go('compare'); break; }
-        if (k === 'xlsx') { downloadBlob('Worthy-' + fileSafe(v.name) + '.xlsx', await exportVersion(v)); sheet(''); break; }
+        if (k === 'xlsx') { Stats.feat('excel_export'); downloadBlob('Worthy-' + fileSafe(v.name) + '.xlsx', await exportVersion(v)); sheet(''); break; }
         if (k === 'rename') { sheet(`<h2>Rename</h2><label>Name</label><input data-rn="name" value="${esc(v.name)}"><label>As-of date</label><input type="date" data-rn="asOf" value="${esc(v.asOf)}"><button class="btn block" style="margin-top:14px" data-act="dorename" data-id="${id}">Save</button>`); break; }
         if (k === 'dup') { let n = v.name + ' copy', i = 2; while (S.versions.some(x => x.name === n)) n = v.name + ' copy ' + i++; S.versions.push({ ...JSON.parse(JSON.stringify(v)), id: uid(), name: n, history: [], capturedAt: new Date().toISOString(), modifiedAt: new Date().toISOString() }); toast('Duplicated'); }
         if (k === 'pin') S.pinned = S.pinned === id ? null : id;
@@ -654,6 +679,10 @@ document.addEventListener('click', async e => {
       case 'dupitem': { const it = compileItem(); it.id = uid(); it.name += ' copy'; W.items.push(it); autosave(); sheet(''); render(); break; }
       case 'delitem': W.items = W.items.filter(i => i.id !== F.id); autosave(); sheet(''); render(); break;
       case 'closesheet': sheet(''); break;
+      case 'statson': await Stats.optIn(); sheet(''); toast('Thank you. You can turn this off in More.'); if (route === 'set-privacy') render(); break;
+      case 'statsno': Stats.decline(); sheet(''); break;
+      case 'statsoff': await Stats.optOut(); toast('Stopped. Your stats were deleted.'); render(); break;
+      case 'statsview': sheet(`<div class="grab"></div><div class="row"><h2 class="sp">What would be sent</h2><button class="btn ghost" data-act="closesheet">✕</button></div><p class="mut">Today's totals, exactly as sent. The country is added by the server.</p><pre style="white-space:pre-wrap;font-size:12px">${esc(Stats.preview())}</pre>`); break;
       case 'about': if (S) { sheet(''); go('set-about'); } else sheet(aboutSheet()); break;
       case 'acct': sheet(acctSheet()); break;
       case 'acctgo': sheet(''); go(el.dataset.k); break;
@@ -668,7 +697,7 @@ document.addEventListener('click', async e => {
       case 'currm': { const c = el.dataset.c; if (curUse(c)) return toast(c + ' is used by saved items'); S.settings.currencies = CURRENCIES.filter(x => x !== c); applyCustom(S.settings); await persist(); render(); break; }
       case 'curreset': if (confirm('Go back to the default currency list? Currencies in use stay.')) { const keep = [...new Set([...BASE_CURRENCIES, ...CURRENCIES.filter(c => curUse(c))])]; S.settings.currencies = keep; applyCustom(S.settings); await persist(); render(); } break;
       case 'xltemplate': el.disabled = true; downloadBlob('Worthy-template.xlsx', await buildTemplate()); el.disabled = false; break;
-      case 'ximport': startImport(); break;
+      case 'ximport': if (flag('excel')) startImport(); break;
       case 'xexport': { const v = S.versions.find(x => x.id === ($('[data-xv]')?.value || id)); if (!v) return toast('Pick a version first'); el.disabled = true; downloadBlob('Worthy-' + fileSafe(v.name) + '.xlsx', await exportVersion(v)); el.disabled = false; break; }
       case 'impmode': IMP.mode = el.dataset.k; sheet(importSheet()); break;
       case 'impgo': await doImport(); break;
@@ -775,10 +804,10 @@ document.addEventListener('visibilitychange', async () => {
   else if (S && Cloud.active) { IAM.heartbeat(); try { await Cloud.flush(S); const ch = await Cloud.pull(S); if (ch.length) { toast('Updated from another device: ' + ch.join(', ')); if (route !== 'edit') render(); } } catch (e) { console.error(e); } }
 });
 Cloud.onNotice = t => toast(t);
-Cloud.onStatus = t => { const e = $('#syncstat'); if (e) e.textContent = t; if (S && !['edit', 'compare'].includes(route) && !$('.sheet') && (/^Not synced/.test(t) !== !!$('#syncbanner'))) render(); };
+Cloud.onStatus = t => { if (/^Not synced/.test(t)) Stats.count('er'); const e = $('#syncstat'); if (e) e.textContent = t; if (S && !['edit', 'compare'].includes(route) && !$('.sheet') && (/^Not synced/.test(t) !== !!$('#syncbanner'))) render(); };
 addEventListener('pagehide', () => { if (S && Cloud.active) Cloud.flush(S); });
 addEventListener('online', () => { if (S && Cloud.active && /^Not synced/.test(Cloud.status)) Cloud.flush(S); });
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== route && S && ['home', 'versions', 'rates', 'settings', 'zakat', 'ins', 'set-display', 'set-cats', 'set-data', 'set-security', 'set-sync', 'set-modules', 'set-currency', 'set-about', 'set-iam'].includes(h)) { route = h; render(); } });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== route && S && ['home', 'versions', 'rates', 'settings', 'zakat', 'ins', 'set-display', 'set-cats', 'set-data', 'set-security', 'set-sync', 'set-modules', 'set-privacy', 'set-currency', 'set-about', 'set-iam'].includes(h)) { route = h; render(); } });
 
 (async () => {
   navigator.storage?.persist?.();

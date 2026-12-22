@@ -4,11 +4,10 @@ import { Cloud } from './sync.js';
 import { Vault } from './vault.js';
 import { totals, fmt, itemValue } from './calc.js';
 import * as I from './iam.js';
+import { flag } from './flags.js';
 
 let c = null, st = { loaded: false, cfg: null, contacts: [], err: '', busy: false };
-let flagFn = () => false;
-import('./flags.js').then(m => { flagFn = () => !!m.flag('iam'); m.onFlags?.(() => c?.render()); c?.render(); }).catch(() => { /* flags.js not deployed yet: stay hidden */ });
-export const visible = () => flagFn();
+export const visible = () => flag('iam');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const $ = s => document.querySelector(s);
 const NOT_READY = 'The Inactive Account Manager is not set up on the server yet.';
