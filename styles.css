@@ -161,7 +161,7 @@ details.zg>summary{list-style:none;cursor:pointer}details.zg>summary::-webkit-de
 @media(pointer:coarse){.ib{min-width:44px;min-height:44px}}
 @media(min-width:760px){.editing .bottombar{padding-inline:max(32px,calc((100vw - 232px - 860px)/2 + 32px))}}
 .stat small+small{margin-top:0}
-.brandrow.lockup{flex:none;flex-direction:column;align-items:flex-start;gap:10px}.brandrow.lockup .logo{width:88px;height:88px}.brandrow.lockup .wordmark{font-size:36px}
+.brandrow.lockup{flex:none;flex-direction:column;align-items:flex-start;gap:10px}.brandrow.lockup .logo.lw{width:auto;height:72px}
 
 /* round 3: UX batches B and C + enhancements */
 button.av{border:0;cursor:pointer}button.av:hover{background:#2a7059}
@@ -187,7 +187,7 @@ button.av{border:0;cursor:pointer}button.av:hover{background:#2a7059}
 .addrow{border-radius:8px}.addbox{display:flex;flex-direction:column;gap:8px;padding:10px 0}.addbox .row .btn{flex:1}
 .tiles+.addrow,.pickrows+.addrow{margin-top:8px}
 /* about */
-.abhero{display:flex;align-items:center;gap:14px;margin-bottom:8px}.abhero .logo{width:56px;height:56px}.abhero .wordmark{font-size:24px}
+.abhero{display:flex;align-items:center;gap:14px;margin-bottom:8px}.abhero .logo.lw{width:auto;height:48px}
 .ab{margin-top:18px}.ab h3{font-family:Poppins;font-size:15px;margin-bottom:8px;color:var(--tx)}
 .steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px}.steps b{color:var(--gt)}
 .feat{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}.feat li{display:flex;flex-direction:column;gap:2px;padding-left:12px;border-left:3px solid var(--gold)}.feat li b{font-size:14px}.feat li span{font-size:13px;color:var(--mut)}

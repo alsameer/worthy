@@ -13,10 +13,8 @@
 .logo{display:inline-block;width:36px;height:36px;flex:none;line-height:0}
 .logo img{width:100%;height:100%;display:block}
 .logo .rev{display:none}
+.logo.lw{width:auto;height:36px}.logo.lw img{width:auto;height:100%}
 .nav .logo .std,.full .logo .std,header.top .logo .std,footer .logo .std{display:none}
 .nav .logo .rev,.full .logo .rev,header.top .logo .rev,footer .logo .rev{display:block}
 :root[data-theme=dark] .logo .std{display:none}:root[data-theme=dark] .logo .rev{display:block}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .logo .std{display:none}:root:not([data-theme=light]) .logo .rev{display:block}}
-/* wordmark: Poppins 700, deep green on light, white on dark */
-.wordmark{font:700 20px/1 var(--f-head);letter-spacing:-.01em;color:var(--dg)}
-.nav .wordmark,.full .wordmark,header.top .wordmark,footer .wordmark{color:#fff}

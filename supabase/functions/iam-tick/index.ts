@@ -17,7 +17,7 @@ async function send(to: string[], subject: string, html: string, cc: string[] = 
   });
   if (!r.ok) throw new Error('email failed ' + r.status);
 }
-const wrap = (body: string) => `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:auto;color:#0b2b20"><h2 style="color:#006845;margin:0 0 12px">Worthy</h2>${body}<p style="color:#667;font-size:12px;margin-top:24px">Worthy Inactive Account Manager. You are receiving this because of a setting chosen by the account owner.</p></div>`;
+const wrap = (body: string) => `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:auto;color:#0b2b20"><p style="margin:0 0 16px"><img src="${APP}/brand/logo-full.png" alt="Worthy" height="40" style="height:40px;width:auto;border:0"></p>${body}<p style="color:#667;font-size:12px;margin-top:24px">Worthy Inactive Account Manager. You are receiving this because of a setting chosen by the account owner.</p></div>`;
 const when = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 Deno.serve(async (req) => {

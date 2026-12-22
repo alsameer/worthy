@@ -9,16 +9,18 @@ body{margin:0;background:var(--bg);color:var(--dg);font:15px/1.5 var(--f-body)}
 main{max-width:960px;margin:0 auto;padding:32px 20px 64px}h1,h2{font-family:var(--f-head);margin:0 0 12px}h2{font-size:20px;margin-top:40px}
 .row{display:flex;gap:16px;flex-wrap:wrap}.tile{flex:1 1 280px;border-radius:16px;padding:28px;display:flex;align-items:center;gap:12px;min-height:120px}
 .tile.l{background:#fff;border:1px solid var(--line)}.tile.d{background:var(--dg)}
-.lock{display:flex;align-items:center;gap:10px}.lock .logo{width:48px;height:48px}.lock .wordmark{font-size:28px}
-.d .logo .std{display:none}.d .logo .rev{display:block}.d .wordmark{color:#fff}.l .logo .std{display:block}.l .logo .rev{display:none}
+.tile .logo.lw{height:56px}.tile .logo:not(.lw){width:64px;height:64px}
+.d .logo .std{display:none}.d .logo .rev{display:block}.l .logo .std{display:block}.l .logo .rev{display:none}
 .sw{flex:1 1 140px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#fff}.sw i{display:block;height:64px}.sw b,.sw span{display:block;padding:0 10px;font-size:12px}.sw b{padding-top:8px;font-size:13px}.sw span{padding-bottom:8px;color:var(--mut)}
 .icons img{width:96px;height:96px;border-radius:20px}.stack{flex-direction:column;align-items:flex-start}
 </style></head><body><main>
 <h1>Worthy brand</h1><p>Logo, palette and type used across the landing page and the app. Rules are in STYLE-GUIDE.md.</p>
 <h2>Logo</h2><div class="row">
-<div class="tile l"><div class="lock"><span class="logo"><img class="std" src="brand/logo-mark.svg" alt=""><img class="rev" src="brand/logo-mark-reverse.svg" alt=""></span><span class="wordmark">Worthy</span></div></div>
-<div class="tile d"><div class="lock"><span class="logo"><img class="std" src="brand/logo-mark.svg" alt=""><img class="rev" src="brand/logo-mark-reverse.svg" alt=""></span><span class="wordmark">Worthy</span></div></div>
-<div class="tile l"><img src="brand/original/worthy-logo-original.png" alt="Original Worthy logo" height="120"></div></div>
+<div class="tile l"><span class="logo lw"><img class="std" src="brand/logo-full.png" alt="Worthy"><img class="rev" src="brand/logo-full-reverse.png" alt="Worthy"></span></div>
+<div class="tile d"><span class="logo lw"><img class="std" src="brand/logo-full.png" alt="Worthy"><img class="rev" src="brand/logo-full-reverse.png" alt="Worthy"></span></div>
+<div class="tile l"><span class="logo"><img class="std" src="brand/logo-mark.svg" alt="Worthy ring"><img class="rev" src="brand/logo-mark-reverse.svg" alt=""></span></div>
+<div class="tile d"><span class="logo"><img class="std" src="brand/logo-mark.svg" alt=""><img class="rev" src="brand/logo-mark-reverse.svg" alt="Worthy ring"></span></div>
+<div class="tile l"><img src="brand/original/worthy-logo-v2.png" alt="Original Worthy logo" height="90"></div></div>
 <h2>App icons</h2><div class="row icons"><img src="icon.svg" alt="App icon"><img src="brand/icon-maskable-512.png" alt="Maskable icon"></div>
 <h2>Colour</h2><div class="row">
 <div class="sw"><i style="background:#06392A"></i><b>Deep green</b><span>#06392A</span></div><div class="sw"><i style="background:#006845"></i><b>Brand green</b><span>#006845</span></div>
