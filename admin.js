@@ -1,0 +1,102 @@
+// /admin: usage dashboard and feature flags, for the superadmin only. This page holds no data of its own.
+// Access is enforced in the database (see supabase/admin.sql): every call below is refused unless the signed-in
+// token carries the protected superadmin role and the administrator's verified email.
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+
+const $ = s => document.querySelector(s), root = $('#root');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = n => Number(n || 0).toLocaleString('en-IN');
+let sb = null, user = null, range = 30, tab = 'usage', data = null, flags = null, busy = '';
+
+function loadLib() { return new Promise((res, rej) => { if (window.supabase) return res(); const s = document.createElement('script'); s.src = 'vendor/supabase.js'; s.onload = res; s.onerror = () => rej(new Error('Could not load the sign-in library')); document.head.appendChild(s); }); }
+const notFound = () => { root.innerHTML = '<div class="center"><h1>Not found</h1><p>There is nothing at this address.</p></div>'; };
+
+async function boot() {
+  try { await loadLib(); } catch (e) { root.innerHTML = `<div class="center"><h1>Could not load</h1><p class="err">${esc(e.message)}</p></div>`; return; }
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true } });
+  const { data: s } = await sb.auth.getSession(); user = s.session?.user || null;
+  if (!user) { root.innerHTML = '<div class="center"><h1>Worthy admin</h1><p>Sign in to continue.</p><button class="btn" id="go">Sign in with Google</button></div>'; $('#go').onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/admin' } }); return; }
+  const r = await sb.rpc('admin_flags');            // the first server check: refused for anyone but the superadmin
+  if (r.error) return notFound();
+  flags = r.data; await load(); 
+}
+async function load() {
+  const r = await sb.rpc('admin_dashboard', { days: range });
+  if (r.error) return notFound();
+  data = r.data; draw();
+}
+
+const bars = (rows, cls) => rows.length ? rows.map(([k, pct, n]) => `<div class="hb"><span class="k" title="${esc(k)}">${esc(k)}</span><span class="t"><i class="${cls || ''}" style="width:${Math.max(1, Math.min(100, pct))}%"></i></span><span class="n">${esc(n)}</span></div>`).join('') : '<div class="empty">No data yet</div>';
+const share = (obj, total, fmt) => { const t = total || Object.values(obj).reduce((a, b) => a + b, 0) || 1; return Object.entries(obj).sort((a, b) => (a[0] === 'Under 5') - (b[0] === 'Under 5') || b[1] - a[1]).map(([k, v]) => [k, 100 * v / t, fmt ? fmt(v, t) : Math.round(100 * v / t) + '%']); };
+const mmss = s => (s >= 60 ? Math.floor(s / 60) + 'm ' : '') + (s % 60) + 's';
+const NAMES = { home: 'Home', versions: 'History', editor: 'Editor', rates: 'Rates', zakat: 'Zakat', insurance: 'Insurance', settings: 'More', logins: 'Logins', other: 'Other', cloud: 'Cloud sync', device: 'Device only', pwa: 'Installed (PWA)', web: 'Browser', android: 'Android', ios: 'iOS', excel_export: 'Excel export', excel_import: 'Excel import', compare: 'Compare', rates_: 'Rates viewed' };
+const nm = k => NAMES[k] || k;
+
+function chart(series) {
+  if (!series.length) return '<div class="empty">No opted-in activity yet</div>';
+  const W = 700, H = 200, L = 34, B = 24, T = 10, R = 8, map = Object.fromEntries(series.map(s => [s.day, s.n])), days = [];
+  const first = new Date(series[0].day + 'T00:00:00Z'), last = new Date();
+  for (let d = new Date(Math.max(first, last - (range - 1) * 864e5)); d <= last; d = new Date(+d + 864e5)) days.push(d.toISOString().slice(0, 10));
+  const vals = days.map(d => map[d] || 0), n = Math.max(2, days.length), mx = Math.max(5, Math.ceil(Math.max(...vals) / 5) * 5);
+  const x = i => L + i * (W - L - R) / (n - 1), y = v => T + (H - T - B) * (1 - v / mx);
+  let g = ''; for (let i = 0; i <= 4; i++) { const v = Math.round(mx * i / 4); g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e3e9e5"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`; }
+  const d = vals.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(''), lv = vals[vals.length - 1];
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Daily active installs">${g}<path d="${d}L${x(vals.length - 1)} ${H - B}L${x(0)} ${H - B}Z" fill="#006845" opacity=".12"/><path d="${d}" fill="none" stroke="#006845" stroke-width="2"/><circle cx="${x(vals.length - 1)}" cy="${y(lv)}" r="4" fill="#E3B450" stroke="#06392A"/><text x="${L}" y="${H - 6}">${esc(days[0])}</text><text x="${W - R}" y="${H - 6}" text-anchor="end">today ${lv}</text></svg>`;
+}
+
+function usage() {
+  const a = data.accounts, i = data.installs, f = data.features || {}, fu = data.funnel, n = i.in_range || 0;
+  const zk = n ? Math.round(100 * (f.zakat || 0) / n) + '%' : '-';
+  const mode = data.mode || {}, mt = Object.values(mode).reduce((x, y) => x + y, 0);
+  const cloudPct = mt ? Math.round(100 * (mode.cloud || 0) / mt) : 0;
+  const secs = Object.entries(data.sections || {}).sort((x, y) => y[1] - x[1]), smax = secs[0]?.[1] || 1;
+  const featRows = ['excel_export', 'excel_import', 'compare', 'rates', 'insurance', 'logins', 'zakat'].filter(k => f[k]).map(k => [nm(k === 'rates' ? 'rates_' : k), 100 * f[k] / (n || 1), Math.round(100 * f[k] / (n || 1)) + '%']);
+  const funRows = [['Opened', fu.opened], ['Saved a version', fu.first], ['Saved a second', fu.second], ['Zakat on', fu.zakat]].map(([k, v]) => [k, 100 * v / (fu.opened || 1), num(v)]);
+  const vb = ['0', '1', '2-5', '6-10', '11+'].filter(k => data.vbucket[k]).map(k => [k, 0, data.vbucket[k]]).concat(data.vbucket['Under 5'] ? [['Under 5', 0, data.vbucket['Under 5']]] : []);
+  const vt = vb.reduce((s, r) => s + r[2], 0) || 1; vb.forEach(r => { r[1] = 100 * r[2] / vt; r[2] = Math.round(100 * r[2] / vt) + '%'; });
+  const sv = data.saves, svt = (sv.new + sv.over) || 1;
+  const today = new Date(); const cohorts = data.cohorts.map(c => { const wk = new Date(c.week + 'T00:00:00Z'); return `<tr><th>${esc(c.week)}</th><td>${num(c.size)}</td>${[0, 1, 2, 3, 4].map(w => (+wk + w * 7 * 864e5 > +today || !c.ret) ? '<td class="mut">-</td>' : `<td style="background:rgba(0,104,69,${(0.08 + 0.8 * c.ret[w] / c.size).toFixed(2)});color:${c.ret[w] / c.size > .5 ? '#fff' : '#16231d'}">${Math.round(100 * c.ret[w] / c.size)}%</td>`).join('')}</tr>`; }).join('');
+  return `<div class="bar"><div>${[7, 30, 90].map(r => `<button class="chip" data-r="${r}" aria-pressed="${r === range}">${r} days</button>`).join('')}</div><span class="mut small">Updated ${new Date(data.generated).toLocaleTimeString()} · <a href="#" id="rf">Refresh</a></span></div>
+  <div class="grid">
+   <div class="c s3 kpi"><h3>CLOUD ACCOUNTS</h3><div class="v">${num(a.total)}</div><div class="d">+${num(a.new)} in range · ${num(a.active30)} signed in last 30 days</div><span class="src">Exact, from sign-in records</span></div>
+   <div class="c s3 kpi"><h3>OPTED-IN INSTALLS</h3><div class="v">${num(i.total)}</div><div class="d">+${num(i.new)} new · ${num(n)} active in range</div><span class="src">Sample, opt-in only</span></div>
+   <div class="c s3 kpi"><h3>ACTIVE TODAY · 7 DAYS · 30 DAYS</h3><div class="v">${num(i.dau)} · ${num(i.wau)} · ${num(i.mau)}</div><div class="d">Opted-in installs</div><span class="src">Sample, opt-in only</span></div>
+   <div class="c s3 kpi"><h3>ZAKAT SWITCHED ON</h3><div class="v">${zk}</div><div class="d">${num(f.zakat || 0)} of ${num(n)} installs</div><span class="src">Sample, opt-in only</span></div>
+   <div class="c s8"><h3>DAILY ACTIVE INSTALLS</h3>${chart(data.series)}</div>
+   <div class="c s4"><h3>STORAGE MODE</h3>${mt ? `<div class="donut"><div class="ring" style="background:conic-gradient(var(--green) 0 ${cloudPct}%,var(--gold) ${cloudPct}% 100%)"></div><div class="leg"><div><i style="background:var(--green)"></i>Cloud sync ${cloudPct}%</div><div><i style="background:var(--gold)"></i>Device only ${100 - cloudPct}%</div></div></div><div class="note">Offline launches: ${data.offline_pct}% of app opens. ${num(data.synced.accounts)} cloud accounts have saved versions, averaging ${data.synced.avg_versions} each.</div>` : '<div class="empty">No data yet</div>'}</div>
+   <div class="c s5"><h3>COUNTRY</h3>${bars(share(data.country, 0))}<div class="note">Country only. Groups under 5 installs are combined.</div></div>
+   <div class="c s7"><h3>MEDIAN TIME PER ACTIVE DAY, BY SECTION</h3>${secs.length ? bars(secs.map(([k, v]) => [nm(k), 100 * v / smax, mmss(v)]), 'g') : '<div class="empty">Shown once 5 installs have used a section</div>'}</div>
+   <div class="c s4"><h3>VERSIONS HELD PER INSTALL</h3>${bars(vb)}<div class="note">Saves in range: ${num(sv.new)} as new, ${num(sv.over)} overwrites (${Math.round(100 * sv.over / svt)}% overwrite).</div></div>
+   <div class="c s4"><h3>FEATURE USE (SHARE OF INSTALLS)</h3>${bars(featRows)}</div>
+   <div class="c s4"><h3>FIRST-RUN FUNNEL</h3>${bars(funRows, 'g')}</div>
+   <div class="c s7"><h3>RETENTION BY FIRST-SEEN WEEK</h3>${cohorts ? `<table class="cohort"><tr><th>Week of</th><th>Installs</th><th>Wk 0</th><th>Wk 1</th><th>Wk 2</th><th>Wk 3</th><th>Wk 4</th></tr>${cohorts}</table>` : '<div class="empty">Cohorts appear once a week has 5 or more new installs</div>'}</div>
+   <div class="c s5"><h3>PLATFORM AND APP VERSION</h3>${bars(share(data.platform, 0).map(r => [nm(r[0]), r[1], r[2]]))}<div style="height:8px"></div>${bars(share(data.version, 0).map(r => ['v' + r[0], r[1], r[2]]), 'g')}</div>
+   <div class="c s12"><h3>PRIVACY STATUS</h3><div style="display:flex;gap:32px;flex-wrap:wrap"><span>Sync errors reported in range: <b>${num(data.errors)}</b></span><span>Raw rows older than 90 days: <b>${num(data.privacy.raw_older_than_90d)}</b></span><span>Admin dashboard reads, 30 days: <b>${num(data.privacy.admin_reads_30d)}</b></span><span class="mut">No per-person view exists. Groups under 5 are combined.</span></div></div>
+  </div>`;
+}
+
+function flagsView() {
+  return `<div class="c"><h3>FEATURE FLAGS</h3><p class="mut" style="margin-top:0">Turning a flag off hides that feature from every user the next time their app opens or refreshes (within about 10 minutes for open apps). Saved data is not touched, and turning the flag on again brings everything back.</p>
+  <table><tr><th>Feature</th><th>What it controls</th><th>Key</th><th>Status</th><th>Changed</th><th style="text-align:right">Enabled</th></tr>
+  ${flags.map(f => `<tr><td><b>${esc(f.label)}</b></td><td class="mut">${esc(f.description)}</td><td><code>${esc(f.key)}</code></td><td><span class="pill ${f.enabled ? 'on' : 'off'}">${f.enabled ? 'On' : 'Off'}</span></td><td class="mut small">${new Date(f.updated_at).toLocaleDateString()}</td><td style="text-align:right"><button class="sw" role="switch" aria-checked="${f.enabled}" aria-label="${esc(f.label)}" data-k="${esc(f.key)}" ${busy ? 'disabled' : ''}></button></td></tr>`).join('')}</table>
+  <div class="note">New features should be added here as a flag first. Inactive Account Manager is off until it is ready to release.</div></div>`;
+}
+
+function draw() {
+  root.innerHTML = `<header><div class="in"><h1>Worthy admin</h1><div class="who">${esc(user.email)} · superadmin <button id="so">Sign out</button></div></div>
+  <div class="tabs" role="tablist"><button role="tab" aria-selected="${tab === 'usage'}" data-t="usage">Usage</button><button role="tab" aria-selected="${tab === 'flags'}" data-t="flags">Feature flags</button></div></header>
+  <main>${tab === 'usage' ? usage() : flagsView()}</main>`;
+  $('#so').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  root.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; draw(); });
+  root.querySelectorAll('.chip').forEach(b => b.onclick = async () => { range = +b.dataset.r; await load(); });
+  const rf = $('#rf'); if (rf) rf.onclick = async e => { e.preventDefault(); await load(); };
+  root.querySelectorAll('.sw').forEach(b => b.onclick = async () => {
+    const k = b.dataset.k, f = flags.find(x => x.key === k), to = !f.enabled;
+    if (!confirm(`${to ? 'Turn on' : 'Turn off'} "${f.label}" for all users?` + (to ? '' : '\n\nIt will be hidden from everyone. Their saved data is kept.'))) return;
+    busy = k; draw();
+    const r = await sb.rpc('admin_set_flag', { k, on_: to }); busy = '';
+    if (r.error) alert('Could not change the flag: ' + r.error.message); else flags = r.data;
+    draw();
+  });
+}
+boot();

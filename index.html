@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="brand.css"><link rel="stylesheet" href="landing.css">
 </head><body>
 <header class="top"><div class="wrap"><a class="wm" href="#top"><span class="logo"><img class="std" src="brand/logo-mark.svg" alt=""><img class="rev" src="brand/logo-mark-reverse.svg" alt=""></span><span class="wordmark">Worthy</span></a>
-<nav aria-label="Sections"><a href="#features">Features</a><a href="#security">Security</a><a href="#zakat">Zakat</a><a href="#legacy">Legacy</a><a href="#faq">FAQ</a></nav>
+<nav aria-label="Sections"><a href="#features">Features</a><a href="#security">Security</a><a href="#zakat" data-flag="zakat">Zakat</a><a href="#legacy" data-flag="iam" hidden>Legacy</a><a href="#faq">FAQ</a></nav>
 <a class="btn gold sm" href="app.html">Open app</a></div></header>
 
 <main id="top">
@@ -53,7 +53,7 @@
 </ul>
 <div class="flow" aria-label="How encryption works"><div class="n">1 · You type your numbers</div><div class="arrow">↓ encrypted on your device</div><div class="n k">🔒 <code>7f3a9c…e41b</code></div><div class="arrow">↓ only this scrambled text is stored or synced</div><div class="n">Cloud copy (optional): unreadable without your passphrase</div></div></div></div></section>
 
-<section class="alt" id="zakat"><div class="wrap"><div class="zk"><div>
+<section class="alt" id="zakat" data-flag="zakat"><div class="wrap"><div class="zk"><div>
 <span class="tag">Optional module</span><h2 style="font-size:clamp(26px,3.5vw,38px);margin:12px 0 10px">Zakat, built into your net worth</h2>
 <p style="color:var(--mut);margin:0">Turn it on in Settings if you give Zakat. Worthy already knows your assets, so the calculation starts from numbers you have saved.</p>
 <ul><li><span><b>Zakat calculation</b> for any saved version, with nisab and fiqh options you can choose. Amounts show against each asset group.</span></li>
@@ -65,7 +65,7 @@
 <div class="rw" style="border-top:1px solid var(--line);margin-top:6px;padding-top:12px"><span>On track</span><span class="tag">✓</span></div></div></div>
 <div class="note">Illustrative figures. Worthy is a calculator, not a religious ruling. Check your method and scholar's guidance.</div></div></section>
 
-<section id="legacy"><div class="wrap"><div class="sh"><span class="tag soon">Coming soon</span><h2 style="margin-top:12px">Inactive Account Manager</h2><p>If you stop signing in for a long time, the people you trust can be given access, gently and with warning. Nothing is shared without notice.</p></div>
+<section id="legacy" data-flag="iam" hidden><div class="wrap"><div class="sh"><span class="tag soon">Coming soon</span><h2 style="margin-top:12px">Inactive Account Manager</h2><p>If you stop signing in for a long time, the people you trust can be given access, gently and with warning. Nothing is shared without notice.</p></div>
 <div class="ina"><div class="t"><b>6 months quiet</b><span>We remind you to sign in.</span></div><div class="t"><b>+1 month</b><span>Your chosen contacts get a first notice, with you in copy, that access is coming.</span></div><div class="t"><b>+1 more month</b><span>Full data access is enabled for your contacts.</span></div><div class="t"><b>You return</b><span>Sign in at any point and contact access stops.</span></div></div></div></section>
 
 <section class="alt"><div class="wrap"><div class="sh"><h2>More on the way</h2></div>
@@ -91,4 +91,6 @@
 </main>
 <footer><div class="wrap"><a class="wm" href="#top"><span class="logo"><img class="std" src="brand/logo-mark.svg" alt=""><img class="rev" src="brand/logo-mark-reverse.svg" alt=""></span><span class="wordmark">Worthy</span></a><span>Know Your Worth. Make It Worthy.</span><span><a href="app.html">Sign in</a> · <a href="#security">Security</a></span></div></footer>
 <script>document.querySelectorAll('[data-store]').forEach(a=>a.addEventListener('click',e=>{if(a.getAttribute('href')==='#'){e.preventDefault();alert('The store listing is coming soon.')}}))</script>
+<style>[data-flag][hidden]{display:none!important}</style>
+<script type="module">import { flag, onFlags } from './flags.js';const ap=()=>document.querySelectorAll('[data-flag]').forEach(e=>{e.hidden=!flag(e.dataset.flag)});ap();onFlags(ap)</script>
 </body></html>

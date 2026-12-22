@@ -1,5 +1,6 @@
 // Zakat screens and actions. app.js hands this module a small context (state, helpers) and forwards "z*" events to it.
 import { toMinor } from './calc.js';
+import { flag } from './flags.js';
 import { calcZakat, DEFAULT_ZAKAT_SETTINGS, DEFAULT_RULES, PRESETS, SCHOOLS, PURPOSES, purpose, VIA, checkDates, planStatus, activePlan, planTotals, lineStats, elapsedPct, dueReminders, hijri, addDays, isLinked } from './zakat.js';
 
 let c = null;                       // context from app.js
@@ -8,7 +9,7 @@ let ZF = null;                      // draft of the sheet being edited (plan, li
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const zk = () => (c.S().zakat ||= { calcs: {}, plans: [] });
 const cfg = () => (c.S().settings.zakat ||= DEFAULT_ZAKAT_SETTINGS());
-export const enabled = () => !!c?.S()?.settings.zakat?.enabled;
+export const enabled = () => flag('zakat') && !!c?.S()?.settings.zakat?.enabled;
 const ver = id => c.S().versions.find(v => v.id === id);
 const calcOf = id => zk().calcs[id];
 const live = id => { const v = ver(id), k = calcOf(id); return v && k ? calcZakat(v, k) : null; };
