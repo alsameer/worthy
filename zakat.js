@@ -73,6 +73,8 @@ export function calcZakat(version, calc) {
   const rows = [...groups.values()].map(g => ({ ...g, zakat: above && zakatable ? Math.round(due * g.zakatable / zakatable) : 0 }));
   const sumRows = rows.reduce((a, r) => a + r.zakat, 0);
   if (rows.length && sumRows !== due) { const big = rows.reduce((a, r) => r.zakatable > a.zakatable ? r : a, rows[0]); big.zakat += due - sumRows; }
+  // Each item's Zakat is its share of its group's Zakat (items add up to the group figure).
+  rows.forEach(g => { let s = 0; g.items.forEach(i => { i.zakat = g.zakatable ? Math.round(g.zakat * i.zakatable / g.zakatable) : 0; s += i.zakat; }); if (g.items.length && s !== g.zakat) { const b = g.items.reduce((a, i) => i.zakatable > a.zakatable ? i : a, g.items[0]); b.zakat += g.zakat - s; } });
   return { groups: rows, debts, totals: { zakatable, deduct, net, nisab, above, due, rate: rateFor(rules) } };
 }
 
