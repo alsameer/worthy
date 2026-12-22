@@ -31,3 +31,12 @@ Edit `config.js`: set `SUPABASE_URL` and `SUPABASE_ANON_KEY`, commit, deploy. Op
 - Benefit: Supabase, Google, or anyone who gets the database sees only ciphertext.
 - Tradeoff: if you lose **both** the passphrase and the recovery key, nobody can recover your data, not even us. A new device needs Google login **plus** the passphrase.
 - Sync is last-write-wins per version (and per the settings block). If a save replaces a copy changed on another device, the app says so in a message. Deleted versions sync as deletions. Cloud mode needs a connection to save; offline edits are not queued in this first version.
+
+## Admin dashboard, feature flags and usage stats (one-time)
+
+1. **SQL Editor**: paste `supabase/admin.sql` and run it. It marks `alsameer@gmail.com` as superadmin (in `app_metadata`, which users cannot edit), creates the flags and stats tables with row level security, and the functions the app and `/admin` call. Safe to run again.
+2. **Sign out and in once** on the site so your login token carries the admin role, then open `/admin`.
+3. **Authentication → URL Configuration**: the existing `https://worthy-lyart.vercel.app/**` entry already covers `/admin`. When `worthy.co.in` goes live, add `https://worthy.co.in/**` too.
+4. Anyone else who opens `/admin`, signed in or not, sees "Not found", and the database refuses their calls. The stats and flags tables cannot be read directly by anyone.
+5. Flags (`zakat`, `iam`, `insurance`, `logins`, `excel`, `usage_stats`) are toggled in **/admin → Feature flags**. In code use `flag('name')` from `flags.js`. Turning one off hides the feature everywhere and keeps saved data.
+6. Usage stats are opt-in and anonymous (see `stats.js` for the exact fields). Raw rows are kept 90 days, then only totals for 25 months. Country comes from the CDN request header and the IP address is never stored.
