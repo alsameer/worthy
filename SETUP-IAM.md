@@ -12,17 +12,9 @@ Create a Resend account, verify your sending domain (worthy.co.in), make an API 
 - `RESEND_API_KEY` the Resend key
 - `IAM_FROM` e.g. `Worthy <notices@worthy.co.in>`
 - `APP_URL` e.g. `https://worthy.co.in`
-- `IAM_CRON_SECRET` any long random string
 
 ## 3. Deploy the daily job
-`supabase functions deploy iam-tick --no-verify-jwt` (it checks `IAM_CRON_SECRET` itself). Then schedule it once a day (SQL Editor; enable the `pg_cron` and `pg_net` extensions first):
-```sql
-select cron.schedule('iam-tick', '30 3 * * *', $$
-  select net.http_post(
-    url := 'https://sauqyibaqphcmkemuzhf.supabase.co/functions/v1/iam-tick',
-    headers := jsonb_build_object('x-cron-secret', '<IAM_CRON_SECRET>'));
-$$);
-```
+`supabase functions deploy iam-tick --no-verify-jwt`. Then run [`supabase/iam-cron.sql`](supabase/iam-cron.sql) once in the SQL Editor. It enables `pg_cron` and `pg_net`, creates the job's password inside the database vault (nobody types or sees it) and schedules the job daily at 03:30 UTC. The function checks the password through `iam_cron_ok()`.
 
 ## How it behaves
 | Step | When (defaults, user can change each from 2 weeks to 24 months) | What happens |

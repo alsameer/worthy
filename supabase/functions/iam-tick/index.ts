@@ -1,5 +1,5 @@
-// Worthy Inactive Account Manager: daily job that sends the three emails. Deploy with --no-verify-jwt; it is protected by IAM_CRON_SECRET.
-// Secrets needed: IAM_CRON_SECRET, RESEND_API_KEY, IAM_FROM (e.g. "Worthy <notices@worthy.co.in>"), APP_URL (e.g. https://worthy.co.in).
+// Worthy Inactive Account Manager: daily job that sends the three emails. Deploy with --no-verify-jwt; it is protected by a password kept in the database vault (see supabase/iam-cron.sql).
+// Secrets needed: RESEND_API_KEY, IAM_FROM (e.g. "Worthy <notices@worthy.co.in>"), APP_URL (e.g. https://worthy.co.in).
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase. See SETUP-IAM.md.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
@@ -21,7 +21,8 @@ const wrap = (body: string) => `<div style="font-family:Inter,Arial,sans-serif;m
 const when = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 Deno.serve(async (req) => {
-  if (req.headers.get('x-cron-secret') !== Deno.env.get('IAM_CRON_SECRET') || !Deno.env.get('IAM_CRON_SECRET')) return new Response('forbidden', { status: 403 });
+  const auth = await sb.rpc('iam_cron_ok', { s: req.headers.get('x-cron-secret') ?? '' });
+  if (auth.error || auth.data !== true) return new Response('forbidden', { status: 403 });
   const flag = await sb.rpc('iam_flag_on');
   if (flag.error || flag.data !== true) return Response.json({ skipped: 'flag off or unreadable' });
 
