@@ -3,6 +3,7 @@ const A = (cat, liq, method, subs, extra = {}) => ({ kind: 'asset', cat, liq, me
 export const CATALOG = [
   A('Cash and bank', 'Liquid', 'manual', ['Cash in hand','Savings account','Current account','Salary account','NRE account','NRO account','FCNR deposit','Foreign bank account','Wallet / prepaid card','Forex card or foreign cash']),
   A('Deposits', 'Within 1 year', 'manual', ['Bank fixed deposit','Recurring deposit','Corporate / NBFC FD','Post Office Time Deposit','Post Office RD','Post Office MIS','National Savings Certificate (NSC)','Kisan Vikas Patra (KVP)','Senior Citizens Savings Scheme (SCSS)','Sukanya Samriddhi (SSY)','Mahila Samman Savings Certificate']),
+  A('Interest to give away', 'Liquid', 'manual', ['Savings account interest','FD / RD interest','Bond or other interest','Other interest']),
   A('Retirement', 'Locked in', 'manual', ['EPF','VPF','PPF','NPS Tier I','NPS Tier II','Atal Pension Yojana','Superannuation fund','Gratuity (accrued)','Foreign retirement (401k, IRA, UK pension, other)']),
   A('Equity', 'Liquid', 'units', ['Indian stocks','Foreign stocks','ESOP / RSU (vested)','ESOP / RSU (unvested, optional)','Unlisted / pre-IPO shares','Startup or angel investment','PMS','AIF'], { liqOverride: { 'Unlisted / pre-IPO shares': 'Illiquid', 'Startup or angel investment': 'Illiquid', 'ESOP / RSU (unvested, optional)': 'Locked in', 'AIF': 'Locked in' } }),
   A('Mutual funds and ETFs', 'Liquid', 'units', ['Equity fund','ELSS','Debt fund','Hybrid fund','Index fund','International fund / FoF','Equity ETF','Debt ETF','Liquid fund'], { liqOverride: { 'ELSS': 'Locked in' } }),
@@ -42,7 +43,7 @@ export function spec(kind, cat, sub) {
 
 // Display groups used by Categories settings and the add-item picker
 export const GROUPS = [
-  { id: 'cash', kind: 'asset', name: 'Cash and savings', cats: ['Cash and bank', 'Deposits'] },
+  { id: 'cash', kind: 'asset', name: 'Cash and savings', cats: ['Cash and bank', 'Deposits', 'Interest to give away'] },
   { id: 'invest', kind: 'asset', name: 'Investments', cats: ['Equity', 'Mutual funds and ETFs', 'Bonds and fixed income'] },
   { id: 'retire', kind: 'asset', name: 'Retirement and insurance', cats: ['Retirement', 'Insurance with cash value'] },
   { id: 'valuables', kind: 'asset', name: 'Gold and valuables', cats: ['Gold and precious metals', 'Gems and jewellery (non-metal)', 'Alternatives and collectibles'] },

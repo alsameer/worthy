@@ -14,6 +14,7 @@ const ver = id => c.S().versions.find(v => v.id === id);
 const calcOf = id => zk().calcs[id];
 const live = id => { const v = ver(id), k = calcOf(id); return v && k ? calcZakat(v, k) : null; };
 const dueOf = p => { if (!p.versionId) return 0; const k = calcOf(p.versionId), l = live(p.versionId); return !k || !l ? 0 : (k.finalized ? k.finalized.due : l.totals.due); };
+const giveOf = p => { if (!p?.versionId) return 0; const k = calcOf(p.versionId), l = live(p.versionId); return !k || !l ? 0 : (k.finalized && k.finalized.give != null ? k.finalized.give : l.totals.giveAway); };
 const plan = id => zk().plans.find(p => p.id === id);
 const enabledVersions = () => c.saved().filter(v => calcOf(v.id));
 const m = (x, compact) => c.money(x, compact);
@@ -99,18 +100,19 @@ function helpSheet() {
   <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-act="closesheet">Got it</button></div>`;
 }
 function stepStrip(ver0, p) {
-  const k = ver0 && calcOf(ver0.id), has = !!k, fin = !!k?.finalized, planned = !!p && p.lines.length > 0, paid = !!p && p.payments.length > 0;
-  const st = [fin ? 'done' : has ? 'now' : 'now', planned ? 'done' : fin || has ? 'now' : 'todo', paid ? 'done' : planned ? 'now' : 'todo'];
-  const sub = [fin ? 'Finalized' : has ? 'Not finalized yet' : 'Not started', p ? (planned ? p.lines.length + ' plan line' + (p.lines.length > 1 ? 's' : '') : 'No lines yet') : 'No plan yet', p ? p.payments.length + ' payment' + (p.payments.length === 1 ? '' : 's') : 'None yet'];
-  return `<div class="zstrip">${STEPS.map(([t, , tab], i) => `<button class="zs ${st[i]}" data-act="ztab" data-k="${tab}"><i>${st[i] === 'done' ? '✓' : i + 1}</i><span><b>${t.replace('Pick a version and calculate', 'Calculate').replace('Plan the distribution', 'Plan').replace('Record payments and track', 'Pay and track')}</b><small>${sub[i]}</small></span></button>`).join('')}</div>`;
+  const k = ver0 && calcOf(ver0.id), has = !!k, fin = !!k?.finalized, planned = !!p && p.lines.length > 0, paid = !!p && p.payments.length > 0, np = zk().plans.length;
+  const st = [fin ? 'done' : 'now', planned ? 'done' : fin || has ? 'now' : 'todo', paid ? 'done' : planned ? 'now' : 'todo'];
+  const pl = n => n + ' payment' + (n === 1 ? '' : 's');
+  const sub = [fin ? 'Finalized' : has ? 'Not finalized' : 'Not started', np ? `${np} plan${np > 1 ? 's' : ''}${p ? ' · ' + p.lines.length + ' line' + (p.lines.length === 1 ? '' : 's') : ''}` : 'No plan yet', p ? pl(p.payments.length) : 'None yet'];
+  const nm = ['Calculate', 'Plan', 'Payments'];
+  return `<div class="zstrip">${STEPS.map(([, , tab], i) => `<button class="zs ${st[i]}" data-act="ztab" data-k="${tab}"><span class="zt1"><i>${st[i] === 'done' ? '✓' : i + 1}</i><b>${nm[i]}</b></span><small>${sub[i]}</small></button>`).join('')}</div>`;
 }
 function basisCard(v, k, T, p) {
   if (!v) return '';
-  const tw = totals(v.items, v.rates), fin = k?.finalized, dueNow = fin ? fin.due : T.due;
-  return `<section class="card zbasis"><div class="row" style="flex-wrap:wrap"><h3 class="sp">Calculated on version: ${esc(v.name)}</h3>${fin ? `<span class="chip">Finalized ${esc(fin.at.slice(0, 10))}</span>` : '<span class="chip warn">Not finalized</span>'}</div>
-  <p class="mut" style="margin:2px 0 10px">As of ${esc(v.asOf)}${p ? ` · used by plan “${esc(p.name)}”` : ' · no plan linked yet'}</p>
-  <div class="two2 zfig"><div><small class="mut">Total worth in this version</small><div class="num"><b>${m(tw.net)}</b></div><small class="mut">${m(tw.assets, 1)} assets − ${m(tw.liabilities, 1)} liabilities</small></div><div><small class="mut">Zakatable assets</small><div class="num"><b>${m(T.zakatable)}</b></div><small class="mut">after exemptions</small></div><div><small class="mut">Net zakatable wealth</small><div class="num"><b>${m(T.net)}</b></div><small class="mut">after ${m(T.deduct, 1)} debts · nisab ${m(T.nisab, 1)}</small></div><div><small class="mut">Zakat due (${T.rate}%)</small><div class="num"><b class="a">${m(dueNow)}</b></div><small class="mut">${T.above ? 'Above nisab' : 'Below nisab, none due'}</small></div></div>
-  <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn ghost" data-act="zopencalc" data-id="${v.id}">See the calculation</button></div></section>`;
+  const tw = totals(v.items, v.rates), fin = k?.finalized, dueNow = fin ? fin.due : T.due, give = fin && fin.give != null ? fin.give : T.giveAway;
+  return `<section class="card zbasis"><div class="row zbh"><span class="sp"><b>Version: ${esc(v.name)}</b></span>${fin ? `<span class="chip">Finalized</span>` : '<span class="chip warn">Not finalized</span>'}</div>
+  <div class="zfig"><div><small class="mut">Total worth</small><b class="num">${m(tw.net, 1)}</b></div><div><small class="mut">Zakatable</small><b class="num">${m(T.zakatable, 1)}</b></div><div><small class="mut">Net after debts</small><b class="num">${m(T.net, 1)}</b></div><div><small class="mut">Zakat due ${T.rate}%</small><b class="num a">${m(dueNow, 1)}</b></div></div>
+  <div class="row zbf"><span class="mut sp">As of ${esc(v.asOf)} · ${T.above ? 'above' : 'below'} nisab (${m(T.nisab, 1)})${p ? ` · plan “${esc(p.name)}”` : ''}${give ? ` · interest to give away <b>${m(give, 1)}</b>` : ''}</span><button class="btn ghost" data-act="zopencalc" data-id="${v.id}">Details</button></div></section>`;
 }
 function basisFor(p) {
   const v = p && p.versionId ? ver(p.versionId) : null, vv = v && calcOf(v.id) ? v : (enabledVersions().slice(-1)[0] || null), k = vv && calcOf(vv.id);
@@ -120,7 +122,7 @@ function overview() {
   const ps = zk().plans;
   if (!ps.length) { const [bv, bk, bT] = basisFor(null); return `${stepStrip(bv, null)}${bk ? basisCard(bv, bk, bT, null) : ''}<div class="card" style="text-align:center;padding:28px"><h2>${bk ? 'Next: plan where it will go' : 'Plan your Zakat'}</h2><p class="mut">${bk ? 'You have a calculation. Create a distribution plan linked to it, then record each payment.' : 'Start by calculating Zakat on a saved version. Then plan who you will give it to and track each payment.'}</p>
     <div class="row" style="justify-content:center;flex-wrap:wrap"><button class="btn" data-act="ztab" data-k="calc">${bk ? 'Review calculation' : 'Calculate Zakat'}</button><button class="btn ghost" data-act="znewplan">Create a distribution plan</button></div></div>`; }
-  const p = pickPlan(), t = c.today(), st = planStatus(p, t), due = dueOf(p), T = planTotals(p, due), linked = isLinked(p), tp = elapsedPct(p, t);
+  const p = pickPlan(), t = c.today(), st = planStatus(p, t), due = dueOf(p), T = planTotals(p, due, giveOf(p)), linked = isLinked(p), tp = elapsedPct(p, t);
   const paidPct = T.net > 0 ? T.paid / T.net * 100 : 0;
   const byPurpose = {}; p.lines.filter(l => purpose(l.purpose).counts).forEach(l => { const s = lineStats(p, l); const o = byPurpose[l.purpose] ||= { planned: 0, paid: 0 }; o.planned += l.planned; o.paid += s.paid; });
   const rem = dueReminders(p, t), recent = [...p.payments].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
@@ -135,7 +137,7 @@ function overview() {
     <div class="gwrap">${gauge(paidPct, tp, !linked)}</div>${linked ? `<div class="row mut" style="justify-content:space-between;font-size:12px"><span>${esc(p.start)}</span><span>${months}</span><span>${esc(p.end)}</span></div><div class="legend2"><span><i style="background:#006845"></i>Paid</span><span><i style="background:#E3B450"></i>Time elapsed</span></div>` : ''}
     <div class="row" style="justify-content:space-between;margin-top:12px"><b>Total planned</b><b class="num">${m(T.planned)}</b></div>${bar(T.net > 0 ? T.planned / T.net * 100 : 0)}<div class="row mut" style="justify-content:space-between;font-size:12px;margin-top:4px"><span>Remaining to plan</span><span class="num">${m(Math.max(0, T.toPlan))}</span></div>
     <div class="two2" style="margin-top:14px"><button class="btn" data-act="zaddpay" data-id="${p.id}">Record payment</button><button class="btn ghost" data-act="zopenplan" data-id="${p.id}">Open plan</button></div></section>
-  <div style="display:flex;flex-direction:column;gap:14px"><section class="card"><h3>By purpose</h3><div class="bars">${Object.entries(byPurpose).map(([id, o]) => `<div><div class="bl"><span>${esc(purpose(id).name)}</span><span class="num mut">${m(o.paid, 1)} of ${m(o.planned, 1)}</span></div>${bar(o.planned ? o.paid / o.planned * 100 : 0)}</div>`).join('') || '<p class="mut">No plan lines yet. Open the plan to add where your Zakat will go.</p>'}</div>${T.other ? `<p class="mut" style="margin:10px 0 0">Interest give-away and Sadaqah paid: ${m(T.other)} (not counted against Zakat).</p>` : ''}</section>
+  <div style="display:flex;flex-direction:column;gap:14px"><section class="card"><h3>By purpose</h3><div class="bars">${Object.entries(byPurpose).map(([id, o]) => `<div><div class="bl"><span>${esc(purpose(id).name)}</span><span class="num mut">${m(o.paid, 1)} of ${m(o.planned, 1)}</span></div>${bar(o.planned ? o.paid / o.planned * 100 : 0)}</div>`).join('') || '<p class="mut">No plan lines yet. Open the plan to add where your Zakat will go.</p>'}</div>${T.giveDue ? `<div style="margin-top:12px"><div class="bl"><span>Interest to give away</span><span class="num mut">${m(T.interestPaid, 1)} of ${m(T.giveDue, 1)}</span></div>${bar(T.interestPaid / T.giveDue * 100)}</div>` : ''}${T.other - T.interestPaid > 0 ? `<p class="mut" style="margin:10px 0 0">Sadaqah and other giving: ${m(T.other - T.interestPaid)} (not counted against Zakat).</p>` : ''}</section>
   <section class="card"><h3>Recent payments</h3>${recent.map(x => payRow(p, x)).join('') || '<p class="mut">No payments yet.</p>'}</section></div></div>`;
 }
 function payRow(p, x) {
@@ -150,15 +152,15 @@ function calcView() {
   if (!k) return `${pick}<div class="card"><h3>Zakat is not enabled for this version</h3><p class="mut">Enabling it adds a calculation for “${esc(v.name)}” (as of ${esc(v.asOf)}), using your default rules. You can change the rules for this version afterwards.</p><button class="btn" data-act="zenable" data-id="${id}">Enable Zakat for this version</button></div>`;
   const r = calcZakat(v, k), T = r.totals, fin = k.finalized, stale = fin && fin.due !== T.due, rate = T.rate;
   return `${pick}
-  <section class="hero"><span class="lbl">Zakat due · ${esc(v.name)}</span><div class="big num">${m(fin ? fin.due : T.due, 1)}</div><span class="exact num">${m(fin ? fin.due : T.due)}</span><div class="pillrow">${fin ? `<span class="dl">Finalized ${esc(fin.at.slice(0, 10))}</span>` : '<span class="dl dn">Not finalized</span>'}</div></section>
+  <section class="hero"><span class="lbl">Zakat due · ${esc(v.name)}</span><div class="big num">${m(fin ? fin.due : T.due, 1)}</div><span class="exact num">${m(fin ? fin.due : T.due)}</span><div class="pillrow">${fin ? `<span class="dl">Finalized ${esc(fin.at.slice(0, 10))}</span>` : '<span class="dl dn">Not finalized</span>'}${T.giveAway ? `<span class="dl">Interest to give away ${m(fin && fin.give != null ? fin.give : T.giveAway, 1)}</span>` : ''}</div></section>
   ${stale ? `<div class="banner"><span class="sp">This version has changed since you finalized (now ${m(T.due)} instead of ${m(fin.due)}). Payments and plans keep the finalized amount until you recalculate.</span><button class="btn gold" data-act="zfinalize" data-id="${id}">Recalculate</button></div>` : ''}
   <div class="card"><div class="two2"><div><small class="mut">Zakatable assets</small><div class="num"><b>${m(T.zakatable)}</b></div></div><div><small class="mut">Debts deducted</small><div class="num"><b>−${m(T.deduct)}</b></div></div><div><small class="mut">Net zakatable wealth</small><div class="num"><b>${m(T.net)}</b></div></div><div><small class="mut">Nisab (${k.rules.nisab})</small><div class="num"><b>${m(T.nisab)}</b></div></div></div>
   <p class="${T.above ? 'mut' : 'warnbox'}" style="margin:12px 0 0">${T.above ? `Above nisab, so Zakat is ${rate}% of ${m(T.net)}.` : T.net ? `Net wealth is below the nisab, so no Zakat is due on this version.` : 'Nothing zakatable yet.'}</p>
   <label>Zakat date (when your year completes)</label><div class="row"><input type="date" data-zc="zakatDate" value="${esc(k.zakatDate || v.asOf)}" style="max-width:200px"><span class="mut sp">${esc(hijri(k.zakatDate || v.asOf))}</span></div>
   <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-act="zfinalize" data-id="${id}">${fin ? 'Re-finalize' : 'Finalize amount'}</button><button class="btn ghost" data-act="zrules" data-id="${id}">Rules (${esc(SCHOOLS[k.rules.school])})</button></div></div>
   <h2 class="sec a">Assets · Zakat by group</h2>
-  ${r.groups.map(g => `<details class="gc zg" ${g.zakat ? 'open' : ''}><summary class="gh"><span class="sp"><b>${esc(g.cat)}</b><small>${m(g.value, 1)} value · ${m(g.zakatable, 1)} zakatable</small></span><b class="num zk">${g.zakatable ? 'Zakat ' + m(g.zakat) : 'Exempt'}</b></summary>
-    ${g.items.map(i => `<div class="gi" style="cursor:default"><span class="sp"><b>${esc(i.name)}</b><small>${esc(i.sub)} · ${esc(i.why)}</small></span><span class="vz"><span class="num">${m(i.value)}</span><small class="zamt ${i.zakat ? '' : 'z0'}">${i.zakat ? 'Zakat ' + m(i.zakat) : (i.pct === 0 ? 'Zakat ₹0 · exempt' : 'Zakat ₹0')}</small>${i.pct > 0 && i.pct < 100 ? `<small class="zamt z0">${i.pct}% counted</small>` : ''}</span><span class="pct"><input inputmode="decimal" aria-label="Zakatable percent for ${esc(i.name)}" data-zpct="${i.id}" value="${i.pct}" class="${i.over ? 'ov' : ''}">%</span>${i.over ? `<button class="ib" data-act="zreset" data-id="${i.id}" data-ver="${id}" aria-label="Reset" title="Reset to default">↺</button>` : ''}</div>`).join('')}</details>`).join('') || '<div class="card mut">No assets in this version.</div>'}
+  ${r.groups.map(g => `<details class="gc zg" ${g.zakat ? 'open' : ''}><summary class="gh"><span class="sp"><b>${esc(g.cat)}</b><small>${m(g.value, 1)} value · ${m(g.zakatable, 1)} zakatable</small></span><b class="num zk">${g.items.some(i => i.interest) ? 'Give away ' + m(g.items.reduce((a, i) => a + i.give, 0)) : g.zakatable ? 'Zakat ' + m(g.zakat) : 'Exempt'}</b></summary>
+    ${g.items.map(i => i.interest ? `<div class="gi" style="cursor:default"><span class="sp"><b>${esc(i.name)}</b><small>${esc(i.sub)} · not Zakat, given away</small></span><span class="vz"><span class="num">${m(i.value)}</span><small class="zamt">Give away ${m(i.give)}</small></span><span class="pct"><input inputmode="decimal" aria-label="Percent of ${esc(i.name)} to give away" data-zgive="${i.id}" value="${i.givePct}" class="${i.giveOver ? 'ov' : ''}">%</span>${i.giveOver ? `<button class="ib" data-act="zreset" data-id="${i.id}" data-ver="${id}" aria-label="Reset" title="Reset to 100%">↺</button>` : ''}</div>` : `<div class="gi" style="cursor:default"><span class="sp"><b>${esc(i.name)}</b><small>${esc(i.sub)} · ${esc(i.why)}</small></span><span class="vz"><span class="num">${m(i.value)}</span><small class="zamt ${i.zakat ? '' : 'z0'}">${i.zakat ? 'Zakat ' + m(i.zakat) : (i.pct === 0 ? 'Zakat ₹0 · exempt' : 'Zakat ₹0')}</small>${i.pct > 0 && i.pct < 100 ? `<small class="zamt z0">${i.pct}% counted</small>` : ''}</span><span class="pct"><input inputmode="decimal" aria-label="Zakatable percent for ${esc(i.name)}" data-zpct="${i.id}" value="${i.pct}" class="${i.over ? 'ov' : ''}">%</span>${i.over ? `<button class="ib" data-act="zreset" data-id="${i.id}" data-ver="${id}" aria-label="Reset" title="Reset to default">↺</button>` : ''}</div>`).join('')}</details>`).join('') || '<div class="card mut">No assets in this version.</div>'}
   ${r.debts.length ? `<h2 class="sec l">Liabilities · deducted</h2><details class="gc zg"><summary class="gh"><span class="sp"><b>Debts</b><small>${r.debts.length} item${r.debts.length > 1 ? 's' : ''}</small></span><b class="num l">−${m(T.deduct)}</b></summary>${r.debts.map(i => `<div class="gi" style="cursor:default"><span class="sp"><b>${esc(i.name)}</b><small>${esc(i.cat)} · ${esc(i.why)}</small></span><span class="num l">${m(i.value)}</span><span class="pct"><input inputmode="decimal" aria-label="Deducted percent for ${esc(i.name)}" data-zpct="${i.id}" value="${i.pct}" class="${i.over ? 'ov' : ''}">%</span>${i.over ? `<button class="ib" data-act="zreset" data-id="${i.id}" data-ver="${id}" aria-label="Reset">↺</button>` : ''}</div>`).join('')}</details>` : ''}
   <p class="mut">Each group’s Zakat is its share of the total, with debts deducted in proportion, so the groups add up to the amount due. This is a calculator, not a fatwa. Where scholars differ, check with one you trust.</p>
   <button class="btn ghost" data-act="zdisable" data-id="${id}">Remove Zakat from this version</button>`;
@@ -176,7 +178,7 @@ function plansView() {
   const order = { Active: 0, Upcoming: 1, Draft: 2, Ended: 3, Closed: 4 };
   const sel = pickPlan();
   return `${timeline(ps)}<div class="zsplit"><div class="vlist zl">${[...ps].sort((a, b) => order[planStatus(a, t)] - order[planStatus(b, t)] || (b.start || '').localeCompare(a.start || '')).map(p => {
-    const T = planTotals(p, dueOf(p)), st = planStatus(p, t), v = ver(p.versionId);
+    const T = planTotals(p, dueOf(p), giveOf(p)), st = planStatus(p, t), v = ver(p.versionId);
     return `<div class="vc ${sel && sel.id === p.id ? 'sel' : ''}" data-act="zopenplan" data-id="${p.id}"><div class="row"><b class="sp">${esc(p.name)}</b><span class="chip ${st === 'Active' ? '' : 'warn'}">${st}</span></div><div class="mut">${isLinked(p) ? esc(p.start) + ' to ' + esc(p.end) : 'No dates yet'} · ${v ? esc(v.name) : 'Not linked to a version'}</div>
     <div class="row" style="align-items:baseline"><b class="num sp" style="font-size:18px">${m(T.net, 1)}</b><span class="mut">paid ${m(T.paid, 1)} · left ${m(T.remaining, 1)}</span></div>${bar(T.net > 0 ? T.paid / T.net * 100 : 0)}</div>`;
   }).join('')}</div>${sel ? `<div class="zdet">${planBody(sel)}</div>` : ''}</div>`;
@@ -185,20 +187,23 @@ function plansView() {
 export function planScreen() {
   const p = plan(Z.planId); if (!p) { Z.tab = 'plans'; return screen(); }
   const st = planStatus(p, c.today());
-  return c.shell(`<div class="topbar"><button class="btn ghost" data-act="zback" aria-label="Back">←</button><h1 class="sp" style="font-size:20px">${esc(p.name)}</h1><span class="chip ${st === 'Active' ? '' : 'warn'}">${st}</span><button class="ib big" data-act="zplanmenu" data-id="${p.id}" aria-label="More">⋯</button></div>${planBody(p)}`);
+  return c.shell(`<div class="topbar"><button class="btn ghost" data-act="zback" aria-label="Back">←</button><h1 class="sp" style="font-size:20px">${esc(p.name)}</h1><span class="chip ${st === 'Active' ? '' : 'warn'}">${st}</span><button class="ib big" data-act="zplanmenu" data-id="${p.id}" aria-label="More">⋯</button></div>${planBody(p, false)}`);
 }
-function planBody(p) {
-  const t = c.today(), due = dueOf(p), T = planTotals(p, due), st = planStatus(p, t), v = ver(p.versionId), counts = p.lines.filter(l => purpose(l.purpose).counts), other = p.lines.filter(l => !purpose(l.purpose).counts);
+function planBody(p, head = true) {
+  const t = c.today(), due = dueOf(p), T = planTotals(p, due, giveOf(p)), st = planStatus(p, t), v = ver(p.versionId), counts = p.lines.filter(l => purpose(l.purpose).counts), other = p.lines.filter(l => !purpose(l.purpose).counts);
   const unplanned = p.payments.filter(x => !x.lineId);
   const lineCard = l => { const s = lineStats(p, l), pu = purpose(l.purpose); return `<div class="gi" data-act="zeditline" data-id="${p.id}" data-line="${l.id}"><span class="sp"><b>${esc(pu.name)}${l.recipient ? ' · ' + esc(l.recipient) : ''}</b><small>${l.target ? 'Target ' + esc(l.target) + ' · ' : ''}${l.remind && l.remind !== 'none' ? 'Reminder ' + l.remind + ' · ' : ''}${pu.badge}</small>
       <div class="eq sm"><span><small>Planned</small><b class="num">${m(l.planned, 1)}</b></span><i>=</i><span><small>Paid</small><b class="num a">${m(s.paid, 1)}</b></span><i>+</i><span><small>Left</small><b class="num ${s.left < 0 ? 'a' : ''}">${m(s.left, 1)}</b></span></div>${bar(l.planned ? s.paid / l.planned * 100 : 0)}</span><button class="ib big" data-act="zaddpay" data-id="${p.id}" data-line="${l.id}" aria-label="Record payment">＋</button></div>`; };
-  return `${'' /* plan header */}<div class="row zdh"><h2 class="sp" style="margin:0">${esc(p.name)}</h2><span class="chip ${st === 'Active' ? '' : 'warn'}">${st}</span><button class="ib big" data-act="zplanmenu" data-id="${p.id}" aria-label="More">⋯</button></div>
+  return `${'' /* plan header */}${head ? `<div class="row zdh"><h2 class="sp" style="margin:0">${esc(p.name)}</h2><span class="chip ${st === 'Active' ? '' : 'warn'}">${st}</span><button class="ib big" data-act="zplanmenu" data-id="${p.id}" aria-label="More">⋯</button></div>` : ''}
   <div class="card"><div class="mut">${isLinked(p) ? `${esc(p.start)} to ${esc(p.end)}<br>${esc(hijri(p.start))} to ${esc(hijri(p.end))}` : 'Draft: not linked to a version, no dates'}${v ? `<br>Linked to <b>${esc(v.name)}</b>` : ''}</div>
   <div class="eq" style="margin-top:8px"><span><small>Net to pay</small><b class="num">${m(T.net, 1)}</b></span><i>=</i><span><small>Paid</small><b class="num a">${m(T.paid, 1)}</b></span><i>+</i><span><small>Remaining</small><b class="num l">${m(T.remaining, 1)}</b></span></div>
   ${p.carryIn ? `<p class="mut" style="margin:6px 0 0">Includes ${m(p.carryIn)} carried in from an earlier plan.</p>` : ''}
   ${v && !calcOf(v.id)?.finalized ? '<p class="mut" style="margin:6px 0 0">The linked calculation is not finalized yet, so the due amount can still change.</p>' : ''}
   <div class="row" style="justify-content:space-between;margin-top:10px"><b>Planned ${m(T.planned, 1)}</b><span class="mut">${T.toPlan >= 0 ? m(T.toPlan, 1) + ' still to plan' : m(-T.toPlan, 1) + ' planned over the due amount'}</span></div>${bar(T.net > 0 ? T.planned / T.net * 100 : 0)}
   <div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" data-act="zaddpay" data-id="${p.id}">Record payment</button><button class="btn ghost" data-act="zeditplan" data-id="${p.id}">Edit plan</button></div></div>
+  ${T.giveDue || T.interestPlanned ? `<div class="card zint"><div class="row"><h3 class="sp">Interest to give away</h3><span class="chip warn">Not Zakat</span></div><p class="mut" style="margin:2px 0 0">Interest is given away in full, separately from your Zakat. It comes from the same version calculation.</p>
+  <div class="eq"><span><small>To give away</small><b class="num">${m(T.giveDue, 1)}</b></span><i>=</i><span><small>Paid</small><b class="num a">${m(T.interestPaid, 1)}</b></span><i>+</i><span><small>Left</small><b class="num ${T.interestLeft < 0 ? 'a' : 'l'}">${m(T.interestLeft, 1)}</b></span></div>${bar(T.giveDue > 0 ? T.interestPaid / T.giveDue * 100 : 0)}
+  <div class="row mut" style="justify-content:space-between;font-size:12px;margin-top:4px"><span>Planned ${m(T.interestPlanned, 1)}</span><span>${T.interestToPlan > 0 ? m(T.interestToPlan, 1) + ' still to plan' : 'Fully planned'}</span></div></div>` : ''}
   <h2 class="sec a">Where the Zakat will go</h2>
   <div class="gc">${counts.map(lineCard).join('') || '<div class="gi mut" style="cursor:default">No lines yet. Add where you plan to give.</div>'}${unplanned.length ? `<div class="gi" style="cursor:default"><span class="sp"><b>Unplanned payments</b><small>Paid without a plan line</small></span><span class="num">${m(unplanned.reduce((a, x) => a + x.amount, 0))}</span></div>` : ''}</div>
   <button class="btn sec" data-act="zaddline" data-id="${p.id}">+ Add plan line</button>
@@ -220,12 +225,12 @@ function planSheet() {
   <div class="err" id="zerr">${esc(f.err || '')}</div><div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-act="zsaveplan">Save plan</button></div>`;
 }
 function lineSheet() {
-  const f = ZF, pu = purpose(f.purpose), p = plan(f.planId), T = planTotals(p, dueOf(p));
+  const f = ZF, pu = purpose(f.purpose), p = plan(f.planId), T = planTotals(p, dueOf(p), giveOf(p));
   return `<div class="row"><h2 class="sp">${f.id ? 'Edit plan line' : 'Add plan line'}</h2>${closeBtn}</div>
   <label>Purpose</label><select data-zf="purpose" data-zrefresh>${PURPOSES.map(x => `<option value="${x.id}" ${x.id === f.purpose ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
   <div class="hint ${badgeCls(pu.badge)}"><b>${pu.badge}</b> ${esc(pu.hint)}</div>
   <label>Recipient or organisation (optional)</label><input data-zf="recipient" value="${esc(f.recipient || '')}" placeholder="e.g. Badhariya Child Care">
-  <label>Planned amount (₹)</label><input inputmode="decimal" data-zf="planned" value="${esc(f.planned)}">${pu.counts ? `<p class="mut" style="margin:4px 0 0">${T.toPlan > 0 ? m(T.toPlan) + ' of the Zakat is still unplanned.' : 'The Zakat due is fully planned already.'}</p>` : ''}
+  <label>Planned amount (₹)</label><input inputmode="decimal" data-zf="planned" value="${esc(f.planned)}">${pu.counts ? `<p class="mut" style="margin:4px 0 0">${T.toPlan > 0 ? m(T.toPlan) + ' of the Zakat is still unplanned.' : 'The Zakat due is fully planned already.'}</p>` : f.purpose === 'interest' ? `<p class="mut" style="margin:4px 0 0">${T.interestToPlan > 0 ? m(T.interestToPlan) + ' of the interest to give away is still unplanned.' : 'The interest to give away is fully planned already.'}</p>` : ''}
   <label>Target date (optional)</label><input type="date" data-zf="target" value="${esc(f.target || '')}">
   <label>Reminder</label><select data-zf="remind">${[['none', 'None'], ['weekly', 'Every week while a balance is left'], ['monthly', 'Every month while a balance is left']].map(([v, t]) => `<option value="${v}" ${(f.remind || 'none') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
   <label>Notes</label><input data-zf="notes" value="${esc(f.notes || '')}">
@@ -274,8 +279,8 @@ export async function click(a, el) {
       const lk = linkedPlansFor(id); if (!confirm(lk.length ? `Plans linked to this version (${lk.map(p => p.name).join(', ')}) will become drafts and lose their dates; their lines and payments stay. Continue?` : 'Remove the Zakat calculation from this version?')) return true;
       onVersionDeleted(id); await c.persist(); c.render(); return true;
     }
-    case 'zfinalize': { const v = ver(id), k = calcOf(id), r = calcZakat(v, k); k.finalized = { at: new Date().toISOString(), due: r.totals.due, zakatable: r.totals.zakatable, net: r.totals.net, nisab: r.totals.nisab }; await c.persist(); c.toast('Zakat amount finalized'); c.render(); return true; }
-    case 'zreset': { delete calcOf(el.dataset.ver).overrides[id]; await c.persist(); c.render(); return true; }
+    case 'zfinalize': { const v = ver(id), k = calcOf(id), r = calcZakat(v, k); k.finalized = { at: new Date().toISOString(), due: r.totals.due, zakatable: r.totals.zakatable, net: r.totals.net, nisab: r.totals.nisab, give: r.totals.giveAway }; await c.persist(); c.toast('Zakat amount finalized'); c.render(); return true; }
+    case 'zreset': { delete calcOf(el.dataset.ver).overrides[id]; delete calcOf(el.dataset.ver).overrides['give:' + id]; await c.persist(); c.render(); return true; }
     case 'zrules': c.sheet(rulesSheet(id)); return true;
     case 'znewplan': ZF = { kind: 'plan', name: '', versionId: '', start: '', end: '' }; c.sheet(planSheet()); return true;
     case 'zeditplan': { const p = plan(id); ZF = { kind: 'plan', id, name: p.name, versionId: p.versionId || '', start: p.start || '', end: p.end || '' }; c.sheet(planSheet()); return true; }
@@ -290,7 +295,7 @@ export async function click(a, el) {
       Z.planId = p.id; await c.persist(); c.sheet(''); c.toast('Plan saved'); if (c.route() === 'zakat' || c.route() === 'zplan') c.render(); else c.go('zplan'); return true;
     }
     case 'zplanmenu': { const p = plan(id); c.sheet(`<div class="row"><h2 class="sp">${esc(p.name)}</h2>${closeBtn}</div>${p.closed ? `<button class="btn sec block" data-act="zreopen" data-id="${id}">Reopen plan</button><br><br>` : `<button class="btn sec block" data-act="zclose" data-id="${id}">Close plan and carry balance forward</button><br><br>`}<button class="btn sec block" data-act="zclone" data-id="${id}">Clone as a new draft</button><br><br><button class="btn warn block" data-act="zdelplan" data-id="${id}">Delete plan</button>`); return true; }
-    case 'zclose': { const p = plan(id), T = planTotals(p, dueOf(p)); if (!confirm(`Close “${p.name}”? Balance to carry forward: ${m(T.remaining)}. Its dates stay reserved so plans never overlap.`)) return true; p.closed = true; p.carryOut = T.remaining; p.consumed = false; await c.persist(); c.sheet(''); c.render(); return true; }
+    case 'zclose': { const p = plan(id), T = planTotals(p, dueOf(p), giveOf(p)); if (!confirm(`Close “${p.name}”? Balance to carry forward: ${m(T.remaining)}. Its dates stay reserved so plans never overlap.`)) return true; p.closed = true; p.carryOut = T.remaining; p.consumed = false; await c.persist(); c.sheet(''); c.render(); return true; }
     case 'zreopen': { const p = plan(id); p.closed = false; p.carryOut = 0; await c.persist(); c.sheet(''); c.render(); return true; }
     case 'zclone': { const p = plan(id); let n = p.name + ' copy', i = 2; while (zk().plans.some(x => x.name === n)) n = p.name + ' copy ' + i++; const q = { id: c.uid(), name: n, versionId: null, start: '', end: '', lines: p.lines.map(l => ({ ...l, id: c.uid(), created: today() })), payments: [], createdAt: new Date().toISOString() }; zk().plans.push(q); Z.planId = q.id; await c.persist(); c.sheet(''); c.toast('Cloned as a draft. Link it to a version and set dates.'); c.render(); return true; }
     case 'zdelplan': { const p = plan(id); if (!confirm(`Delete “${p.name}” and its ${p.payments.length} payment${p.payments.length === 1 ? '' : 's'}? This cannot be undone.`)) return true; S.zakat.plans = S.zakat.plans.filter(x => x.id !== id); await c.persist(); c.sheet(''); Z.tab = 'plans'; c.go('zakat'); return true; }
@@ -334,6 +339,11 @@ export async function change(t) {
   if (t.dataset.zplansel !== undefined && t.hasAttribute('data-zplansel')) { Z.planId = t.value; c.render(); return true; }
   if (t.hasAttribute('data-zcalcsel')) { Z.calcVer = t.value; c.render(); return true; }
   if (t.dataset.zc) { const k = calcOf(Z.calcVer || enabledVersions().slice(-1)[0]?.id); if (k) { k[t.dataset.zc] = t.value; await c.persist(); c.render(); } return true; }
+  if (t.dataset.zgive) {
+    const id = Z.calcVer && calcOf(Z.calcVer) ? Z.calcVer : enabledVersions().slice(-1)[0]?.id, k = calcOf(id); if (!k) return true;
+    const v = String(t.value).trim(), key = 'give:' + t.dataset.zgive; if (v === '') delete k.overrides[key]; else { const n = parseFloat(v); if (isNaN(n)) return true; k.overrides[key] = Math.max(0, Math.min(100, n)); }
+    await c.persist(); c.render(); return true;
+  }
   if (t.dataset.zpct) {
     const id = Z.calcVer && calcOf(Z.calcVer) ? Z.calcVer : enabledVersions().slice(-1)[0]?.id, k = calcOf(id); if (!k) return true;
     const v = String(t.value).trim(); if (v === '') delete k.overrides[t.dataset.zpct]; else { const n = parseFloat(v); if (isNaN(n)) return true; k.overrides[t.dataset.zpct] = Math.max(0, Math.min(100, n)); }

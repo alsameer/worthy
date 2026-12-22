@@ -74,3 +74,17 @@ test('reminders appear only for lines with a balance and a quiet period', () => 
   assert.equal(dueReminders(p, '2027-03-20').length, 0); assert.equal(dueReminders(p, '2027-04-05').length, 1);
 });
 test('hijri date formats', () => { assert.match(hijri('2027-03-01'), /\d{4}/); });
+
+test('interest is not zakatable, is given away in full by default, and the percentage is editable', () => {
+  const v = { rates, items: [a('c', 'Cash and bank', 'Savings account', 200000), a('i', 'Interest to give away', 'Savings account interest', 10000)] };
+  const r = calcZakat(v, calc());
+  assert.equal(r.totals.zakatable, 200000 * 100); assert.equal(r.totals.due, Math.round(200000 * 100 * 0.025));
+  assert.equal(r.totals.giveAway, 10000 * 100);
+  const half = calcZakat(v, calc({}, { 'give:i': 40 }));
+  assert.equal(half.totals.giveAway, 4000 * 100); assert.equal(half.totals.due, r.totals.due);
+});
+test('interest give-away is tracked against the interest due, never against Zakat', () => {
+  const p = { lines: [{ id: 'l', purpose: 'interest', planned: 6000 }], payments: [{ lineId: 'l', amount: 2500 }] };
+  const t = planTotals(p, 50000, 10000);
+  assert.deepEqual([t.paid, t.remaining, t.interestPaid, t.interestPlanned, t.interestLeft, t.interestToPlan], [0, 50000, 2500, 6000, 7500, 4000]);
+});
