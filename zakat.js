@@ -14,12 +14,14 @@ export const DEFAULT_RULES = () => ({ school: 'hanafi', nisab: 'silver', deducti
 export const DEFAULT_ZAKAT_SETTINGS = () => ({ enabled: false, ...DEFAULT_RULES() });
 export const rateFor = rules => rules.rate === 'solar' ? 2.5775 : 2.5;
 
+export const INTEREST = 'Interest to give away';
 const INVEST_CATS = ['Equity', 'Mutual funds and ETFs'];
 const BUSINESS_100 = ['Business / partnership stake', 'Proprietorship capital', 'Money lent to others', 'Rent / security deposit paid', 'Advance paid', 'Tax refund due'];
 
 // Default zakatable percentage (0-100) of an asset under the given rules, plus a short reason.
 export function defaultPct(it, rules) {
   const { cat, sub } = it;
+  if (cat === INTEREST) return [0, 'Not Zakat: interest is given away, not kept'];
   if (cat === 'Cash and bank' || cat === 'Deposits' || cat === 'Bonds and fixed income') return [100, 'Counted in full'];
   if (cat === 'Retirement') return rules.retirement === 'include' ? [100, 'Counted (change in rules if you pay on withdrawal)'] : [0, 'Excluded by your rules'];
   if (INVEST_CATS.includes(cat)) return sub === 'ESOP / RSU (unvested, optional)' ? [0, 'Unvested, not yet owned'] : [rules.investPct, rules.investPct === 100 ? 'Market value' : 'Zakatable-assets share of holding'];
@@ -53,7 +55,7 @@ export function nisabValue(rules, rates) {
 // version = { items, rates }; calc = { rules, overrides: {itemId: pct} }. Returns group rows, debts and totals (all paise).
 export function calcZakat(version, calc) {
   const rules = calc.rules, ov = calc.overrides || {}, groups = new Map(), debts = [];
-  let zakatable = 0, deduct = 0;
+  let zakatable = 0, deduct = 0, giveAway = 0;
   for (const it of version.items) {
     const v = itemValue(it, version.rates);
     if (it.kind === 'asset') {
@@ -61,7 +63,9 @@ export function calcZakat(version, calc) {
       const z = Math.round(v * pct / 100); zakatable += z;
       if (!groups.has(it.cat)) groups.set(it.cat, { cat: it.cat, value: 0, zakatable: 0, items: [] });
       const g = groups.get(it.cat); g.value += v; g.zakatable += z;
-      g.items.push({ id: it.id, name: it.name || it.sub, sub: it.sub, value: v, pct, over, why, zakatable: z });
+      const row = { id: it.id, name: it.name || it.sub, sub: it.sub, value: v, pct, over, why, zakatable: z };
+      if (it.cat === INTEREST) { const gk = 'give:' + it.id, gp = ov[gk] != null ? ov[gk] : 100; Object.assign(row, { interest: true, givePct: gp, giveOver: ov[gk] != null, give: Math.round(v * gp / 100) }); giveAway += row.give; }
+      g.items.push(row);
     } else {
       const [dd, why] = defaultDeduct(it, v, rules), over = ov[it.id] != null, d = over ? Math.round(v * ov[it.id] / 100) : dd;
       deduct += d; debts.push({ id: it.id, name: it.name || it.sub, cat: it.cat, value: v, deduct: d, over, why, pct: over ? ov[it.id] : (v ? Math.round(dd / v * 100) : 0) });
@@ -75,7 +79,7 @@ export function calcZakat(version, calc) {
   if (rows.length && sumRows !== due) { const big = rows.reduce((a, r) => r.zakatable > a.zakatable ? r : a, rows[0]); big.zakat += due - sumRows; }
   // Each item's Zakat is its share of its group's Zakat (items add up to the group figure).
   rows.forEach(g => { let s = 0; g.items.forEach(i => { i.zakat = g.zakatable ? Math.round(g.zakat * i.zakatable / g.zakatable) : 0; s += i.zakat; }); if (g.items.length && s !== g.zakat) { const b = g.items.reduce((a, i) => i.zakatable > a.zakatable ? i : a, g.items[0]); b.zakat += g.zakat - s; } });
-  return { groups: rows, debts, totals: { zakatable, deduct, net, nisab, above, due, rate: rateFor(rules) } };
+  return { groups: rows, debts, totals: { zakatable, deduct, net, nisab, above, due, giveAway, rate: rateFor(rules) } };
 }
 
 /* ---------- Distribution plans ---------- */
@@ -89,7 +93,7 @@ export const PURPOSES = [
   { id: 'orphanage', name: 'Orphanage', badge: 'Conditions apply', hint: 'Allowed when the orphans are needy and the institution receives it on their behalf. Not for buildings or running costs.', counts: true },
   { id: 'other', name: 'Other eligible category', badge: 'Conditions apply', hint: 'Zakat collectors, new Muslims, freeing captives, travellers, in the way of Allah. Check the conditions.', counts: true },
   { id: 'mosque', name: 'Mosque', badge: 'Scholars differ', hint: 'Most scholars do not allow Zakat for building or maintaining a mosque. Consider Sadaqah instead.', counts: true },
-  { id: 'interest', name: 'Interest give-away', badge: 'Not Zakat', hint: 'Interest income given away without expecting reward. Tracked separately.', counts: false },
+  { id: 'interest', name: 'Interest give-away', badge: 'Not Zakat', hint: 'Interest income given away in full, without expecting reward. Tracked against the interest amount in your calculation, never against Zakat.', counts: false },
   { id: 'sadaqah', name: 'Sadaqah (voluntary)', badge: 'Not Zakat', hint: 'Voluntary charity. Tracked separately and does not reduce your Zakat.', counts: false },
 ];
 export const purpose = id => PURPOSES.find(p => p.id === id) || PURPOSES[0];
@@ -116,7 +120,7 @@ export function planStatus(p, todayIso) {
 export const activePlan = (plans, todayIso) => plans.find(p => planStatus(p, todayIso) === 'Active') || null;
 
 // Totals for a plan. due = amount of Zakat to give (from the linked calculation, plus carried-in balance).
-export function planTotals(p, due) {
+export function planTotals(p, due, giveDue = 0) {
   const counts = id => purpose(id).counts;
   const lineOf = id => p.lines.find(l => l.id === id);
   const zPays = p.payments.filter(x => !x.lineId || counts(lineOf(x.lineId)?.purpose));
@@ -124,7 +128,10 @@ export function planTotals(p, due) {
   const planned = p.lines.filter(l => counts(l.purpose)).reduce((a, l) => a + l.planned, 0);
   const other = p.payments.filter(x => x.lineId && !counts(lineOf(x.lineId)?.purpose)).reduce((a, x) => a + x.amount, 0);
   const net = due + (p.carryIn || 0);
-  return { net, paid, planned, remaining: net - paid, toPlan: net - planned, other };
+  const isInt = id => id === 'interest';
+  const interestPaid = p.payments.filter(x => x.lineId && isInt(lineOf(x.lineId)?.purpose)).reduce((a, x) => a + x.amount, 0);
+  const interestPlanned = p.lines.filter(l => isInt(l.purpose)).reduce((a, l) => a + l.planned, 0);
+  return { net, paid, planned, remaining: net - paid, toPlan: net - planned, other, giveDue, interestPaid, interestPlanned, interestLeft: giveDue - interestPaid, interestToPlan: giveDue - interestPlanned };
 }
 export function lineStats(p, l) { const paid = p.payments.filter(x => x.lineId === l.id).reduce((a, x) => a + x.amount, 0); return { paid, left: l.planned - paid }; }
 export function elapsedPct(p, todayIso) { if (!isLinked(p)) return 0; const a = dayNum(p.start), b = dayNum(p.end), t = dayNum(todayIso); return Math.max(0, Math.min(100, (t - a + 1) / (b - a + 1) * 100)); }
