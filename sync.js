@@ -94,5 +94,12 @@ export const Cloud = {
     this.onNotice(`“${label}” was also changed on another device. Your save was newer, so it replaced that copy.`);
   },
   set(t) { this.status = t; this.onStatus(t); },
+  // Inactive Account Manager plumbing (the logic lives in iam.js)
+  async rpc(fn, args) { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw error; return data; },
+  async iamRows() {
+    const a = await sb.from('worthy_iam').select('*').maybeSingle(); if (a.error) throw a.error;
+    const c = await sb.from('worthy_iam_contacts').select('id,name,email,relation,created_at').order('created_at'); if (c.error) throw c.error;
+    return { cfg: a.data, contacts: c.data };
+  },
   async eraseRemote() { await sb.from(T).delete().eq('user_id', this.user.id); await sb.from(P).delete().eq('user_id', this.user.id); },
 };
