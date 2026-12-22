@@ -189,7 +189,7 @@ const ICONS = {
   zakat: '<path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/>',
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', versions: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', add: '<path d="M12 5v14M5 12h14"/>',
   rates: '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>', settings: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>' };
-const navItems = () => [['home', 'Home'], ['add', 'Update values'], ...(flag('insurance') ? [['ins', 'Insurance']] : []), ...(ZK.enabled() ? [['zakat', 'Zakat']] : []), ['settings', 'More']];
+const navItems = () => [['home', 'Home'], ...(flag('insurance') ? [['ins', 'Insurance']] : []), ['add', 'Update values'], ...(ZK.enabled() ? [['zakat', 'Zakat']] : []), ['settings', 'More']];
 const initial = () => (Cloud.user?.email || 'D')[0].toUpperCase();
 function syncBanner() { return Cloud.active && /^Not synced/.test(Cloud.status) ? `<div class="banner" id="syncbanner"><span class="sp">${esc(Cloud.status)}. Your latest changes are not saved to the cloud yet.</span><button class="btn gold" data-act="syncnow">Retry</button></div>` : ''; }
 const isSet = r => r === 'settings' || r.startsWith('set-') || r === 'rates' || r === 'logins';
