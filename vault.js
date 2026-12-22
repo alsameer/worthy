@@ -4,6 +4,7 @@ const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const rnd = n => crypto.getRandomValues(new Uint8Array(n));
 let dataKey = null;
+const accessSecret = (releaseKey, code) => releaseKey + '|' + String(code).toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 function db() {
   return new Promise((res, rej) => {
@@ -46,6 +47,14 @@ export const Vault = {
   async openCloudKey(blob, secret, isRecovery) { dataKey = await unwrap(isRecovery ? secret.replace(/[-\s]/g, '').toUpperCase() : secret, isRecovery ? blob.rec : blob.pw); },
   async rewrap(blob, newPw) { return { ...blob, pw: await wrap(newPw, dataKey) }; },
   seal, open,
+  // --- Inactive Account Manager: seal the data key for a contact, and open someone else's data with it ---
+  newReleaseKey() { return btoa(String.fromCharCode(...rnd(32))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
+  newAccessCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = rnd(16); return Array.from(r, x => a[x % 32]).join('').match(/.{4}/g).join('-'); },
+  sealKeyFor(releaseKey, code) { if (!dataKey) throw new Error('locked'); return wrap(accessSecret(releaseKey, code), dataKey); },
+  async openInherited(sealed, releaseKey, code) {   // does not touch the signed-in user's own key
+    const k = await unwrap(accessSecret(releaseKey, code), sealed);
+    return async blob => JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(blob.iv) }, k, unb64(blob.ct))));
+  },
   async exists() { return !!(await get('meta')); },
   isOpen: () => !!dataKey,
   async create(password, initial) {
