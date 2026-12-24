@@ -10,6 +10,7 @@ import * as ZAKAT from './zakat.js';
 import * as INSMOD from './insurance.js';
 import * as LG from './logins-ui.js';
 import * as IAM from './iam-ui.js';
+import * as SP from './support-ui.js';
 import { flag, onFlags } from './flags.js';
 import { Stats } from './stats.js';
 
@@ -41,7 +42,7 @@ const saved = () => S.versions.filter(v => v.status === 'saved').sort((a, b) => 
 const latest = () => { const s = saved(); return S.pinned && s.find(v => v.id === S.pinned) || s[s.length - 1]; };
 const tot = v => totals(v.items, v.rates, opts());
 const ctx = { S: () => S, persist: () => persist(), money: (m, c) => money(m, c), esc, shell: b => shell(b), go: r => go(r), sheet: h => sheet(h), toast: t => toast(t), uid, today, saved: () => saved(), latest: () => latest(), render: () => render(), route: () => route };
-ZK.init(ctx); INS.init(ctx); LG.init(ctx); IAM.init(ctx);
+ZK.init(ctx); INS.init(ctx); LG.init(ctx); IAM.init(ctx); SP.init(ctx, APP_VERSION);
 Stats.init({ version: APP_VERSION, mode: () => (Cloud.active ? 'cloud' : 'device'), versions: () => (S ? S.versions.filter(v => v.status === 'saved').length : 0), zakat: () => ZK.enabled() });
 onFlags(() => { if (S && !['edit', 'compare'].includes(route) && !$('.sheet')) render(); });
 
@@ -127,7 +128,7 @@ function setPrivacy() {
   return shell(`${subTop('Privacy and usage stats')}<div class="card"><h3>Share anonymous usage stats</h3><p class="mut" style="margin-top:0">Optional and off by default. Worthy works the same either way. Stats use a random number made on this device, not linked to your email or Google account.</p>${STAT_LIST}
   <div class="row" style="flex-wrap:wrap"><button class="btn ${on ? 'sec' : ''}" data-act="${on ? 'statsoff' : 'statson'}">${on ? 'Stop sharing and delete my stats' : 'Share anonymous stats'}</button><button class="btn ghost" data-act="statsview">See what would be sent</button></div>
   <p class="mut">You can switch this off at any time. Turning it off deletes the stats stored under this device's random number. Stats are kept for 90 days, then only combined totals remain.</p></div>
-  <div class="card"><h3>Other network use</h3><p class="mut" style="margin:0">The app checks which features are enabled when it opens. That request contains no data about you. Live rates are fetched only when you tap Fetch.</p></div>`);
+  <div class="card"><h3>Other network use</h3><p class="mut" style="margin:0">The app checks which features are enabled when it opens. That request contains no data about you. Live rates are fetched only when you tap Fetch. If you use Google sync, Worthy also records the date you last opened the app, so accounts that have been unused for a very long time can be reviewed. It never records what you did.</p></div>`);
 }
 function statsPrompt() {
   return `<div class="grab"></div><h2>Help improve Worthy?</h2><p class="mut">Share anonymous usage stats: which screens are used, for how long, and your country. Never amounts, names or your email. Optional, and you can switch it off any time in More, Privacy and usage stats.</p>${STAT_LIST}
@@ -206,6 +207,7 @@ const setGroups = () => {
   ...(flag('zakat') ? [['set-modules', 'Optional modules', ZK.enabled() ? 'Zakat is on' : 'Zakat is off']] : []),
   ...(flag('excel') ? [['set-data', 'Excel import and export', 'Template, import, export a version']] : []),
   ...(Cloud.active ? [['set-sync', 'Google sync and security', esc(Cloud.status || 'Synced')]] : [['set-security', 'Security and backup', !S.settings.lastBackup || Date.now() - new Date(S.settings.lastBackup) > 30 * 864e5 ? 'Backup due' : 'Encrypted on this device'], ['set-sync', 'Google sync', 'Sync across devices']]),
+  ...(flag('support') ? [['set-support', 'Support', SP.summary()]] : []),
   ['set-privacy', 'Privacy and usage stats', Stats.on ? 'Sharing anonymous stats' : 'Off. Nothing is shared'],
   ['set-about', 'About Worthy', 'Version ' + APP_VERSION + ' · how it works, privacy']];
   return [...(feat.length ? [['Features', feat]] : []), ['Settings', set]];
@@ -531,11 +533,11 @@ function startEdit(v, copyFrom, opt = {}) {
 /* ---------------- Render + events ---------------- */
 function render() {
   if (S) applyCustom(S.settings);
-  const off = { zakat: !flag('zakat'), zplan: !flag('zakat'), 'set-modules': !flag('zakat'), ins: !flag('insurance'), logins: !flag('logins'), 'set-data': !flag('excel') };
+  const off = { zakat: !flag('zakat'), zplan: !flag('zakat'), 'set-modules': !flag('zakat'), ins: !flag('insurance'), logins: !flag('logins'), 'set-data': !flag('excel'), 'set-support': !flag('support') };
   if (S && off[route]) route = 'home';
   const app = $('#app'); document.documentElement.dataset.theme = S?.settings.theme || 'auto';
   if (!S && !['setpw', 'reckey', 'cloudsetup', 'cloudlock', 'welcome', 'lock', 'inherit'].includes(route)) route = 'welcome';
-  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, edit: editor, rates, settings, 'set-display': setDisplay, 'set-cats': setCats, 'set-currency': setCurrency, 'set-about': setAbout, 'set-data': setData, 'set-modules': setModules, 'set-privacy': setPrivacy, 'set-iam': IAM.screen, inherit: () => IAM.inheritScreen(LOGOFULL), 'set-security': setSecurity, 'set-sync': setSync, zakat: ZK.screen, ins: INS.screen, logins: LG.screen, zplan: ZK.planScreen, compare: () => compare(W?.a, W?.b) }[route] || home)();
+  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, edit: editor, rates, settings, 'set-display': setDisplay, 'set-cats': setCats, 'set-currency': setCurrency, 'set-about': setAbout, 'set-data': setData, 'set-modules': setModules, 'set-privacy': setPrivacy, 'set-iam': IAM.screen, 'set-support': SP.screen, inherit: () => IAM.inheritScreen(LOGOFULL), 'set-security': setSecurity, 'set-sync': setSync, zakat: ZK.screen, ins: INS.screen, logins: LG.screen, zplan: ZK.planScreen, compare: () => compare(W?.a, W?.b) }[route] || home)();
   if (route === 'compare') { /* uses W as scratch */ }
   if (S) { Stats.view(route); const fe = { compare: 'compare', rates: 'rates', ins: 'insurance', logins: 'logins' }[route]; if (fe) Stats.feat(fe); maybeAsk(); }
 }
@@ -629,6 +631,7 @@ document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return; const a = el.dataset.act, id = el.dataset.id;
   if (el.tagName === 'A') e.preventDefault();
   try {
+    if (a.startsWith('sp') && await SP.click(a, el)) return;
     if (a.startsWith('iam') && (await IAM.click(a, el) || await IAM.inheritClick(a, el))) return;
     if (a[0] === 'z' && await ZK.click(a, el, e)) return;
     if (a[0] === 'i' && await INS.click(a, el, e)) return;
@@ -642,7 +645,7 @@ document.addEventListener('click', async e => {
       }
       case 'cloudunlock': await doCloudUnlock(false); break;
       case 'cloudunlockkey': await doCloudUnlock(true); break;
-      case 'cloudout': await Cloud.signOut(); IAM.reset(); S = null; W = null; sheet(''); if (await Vault.exists()) { route = 'lock'; $('#app').innerHTML = lock(); } else go('welcome'); break;
+      case 'cloudout': await Cloud.signOut(); IAM.reset(); SP.reset(); S = null; W = null; sheet(''); if (await Vault.exists()) { route = 'lock'; $('#app').innerHTML = lock(); } else go('welcome'); break;
       case 'syncnow': { await Cloud.flush(S); const ch = await Cloud.pull(S); if (ch.length) toast('Updated from another device: ' + ch.join(', ')); else toast('Up to date'); render(); break; }
       case 'device': sheet(''); go('setpw'); break;
       case 'back': go('welcome'); break;
@@ -833,7 +836,7 @@ async function doCloudUnlock(isKey) {
     go('home');
   } catch (err) { console.error(err); Vault.lock(); S = null; $('#err').textContent = 'Could not load your data: ' + err.message; if (el) { el.disabled = false; el.textContent = 'Unlock'; } }
 }
-function lockNow() { Vault.lock(); S = null; W = null; ZK.reset(); INS.reset(); LG.reset(); IAM.reset(); sheet(''); if (Cloud.active) { Cloud.active = false; route = 'cloudlock'; $('#app').innerHTML = cloudlock(); } else { route = 'lock'; $('#app').innerHTML = lock(); } }
+function lockNow() { Vault.lock(); S = null; W = null; ZK.reset(); INS.reset(); LG.reset(); IAM.reset(); SP.reset(); sheet(''); if (Cloud.active) { Cloud.active = false; route = 'cloudlock'; $('#app').innerHTML = cloudlock(); } else { route = 'lock'; $('#app').innerHTML = lock(); } }
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) { hiddenAt = Date.now(); if (S && Cloud.active) Cloud.flush(S); }
   else if (S && !S.demo && hiddenAt && Date.now() - hiddenAt > 300e3) lockNow();
@@ -843,7 +846,7 @@ Cloud.onNotice = t => toast(t);
 Cloud.onStatus = t => { if (/^Not synced/.test(t)) Stats.count('er'); const e = $('#syncstat'); if (e) e.textContent = t; if (S && !['edit', 'compare'].includes(route) && !$('.sheet') && (/^Not synced/.test(t) !== !!$('#syncbanner'))) render(); };
 addEventListener('pagehide', () => { if (S && Cloud.active) Cloud.flush(S); });
 addEventListener('online', () => { if (S && Cloud.active && /^Not synced/.test(Cloud.status)) Cloud.flush(S); });
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== route && S && ['home', 'rates', 'settings', 'zakat', 'ins', 'set-display', 'set-cats', 'set-data', 'set-security', 'set-sync', 'set-modules', 'set-privacy', 'set-currency', 'set-about', 'set-iam'].includes(h)) { route = h; render(); } });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== route && S && ['home', 'rates', 'settings', 'zakat', 'ins', 'set-display', 'set-cats', 'set-data', 'set-security', 'set-sync', 'set-modules', 'set-privacy', 'set-currency', 'set-about', 'set-iam', 'set-support'].includes(h)) { route = h; render(); } });
 
 (async () => {
   navigator.storage?.persist?.();

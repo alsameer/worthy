@@ -23,6 +23,8 @@ Create a Resend account, verify your sending domain (worthy.co.in), make an API 
 | First notice | +1 month | Email to each contact, user in cc: data will be accessible soon |
 | Access | +1 month after the notice actually went out | Contacts can open the data; they are emailed a link to `app.html#inherit` |
 
+**Membership rule:** contact access is free for 1 year from the day it opens (the date the access email goes out). After that it closes unless the owner's account is renewed. There is no payment system yet, so a renewal is recorded by setting `worthy_iam.renewed_until` (service role only) and the contact view shows the date. Worthy is free for now.
+
 Unlocking the app at any time cancels everything and shuts contact access. Switching the feature off in Settings, or the admin flag off, stops all emails and access.
 
 ## Why Worthy still cannot read anyone's data

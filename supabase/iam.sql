@@ -17,8 +17,11 @@ create table if not exists public.worthy_iam (
   notice_sent_at   timestamptz,
   access_opened_at timestamptz,                 -- when the "access is open" email went out
   contact_opened_at timestamptz,                -- when a contact first opened the data (shown to the owner)
+  renewed_until    timestamptz,                 -- set only by the service role (admin or a future payment flow); extends contact access past the free year
   updated_at       timestamptz not null default now()
 );
+
+alter table public.worthy_iam add column if not exists renewed_until timestamptz;
 
 create table if not exists public.worthy_iam_contacts (
   id         uuid primary key default gen_random_uuid(),
@@ -95,6 +98,7 @@ create or replace function public.iam_remove_contact(p_id uuid) returns void lan
   delete from public.worthy_iam_contacts where id = p_id and user_id = auth.uid();
 $$;
 
+-- (The free year is the one membership rule here; there is no payment system yet, so renewed_until is set by hand.)
 -- Is this contact row currently allowed to open its owner's data? Used by both functions below.
 -- All must hold: IAM on for the owner, the first notice really went out, access_days have passed since it, and the owner
 -- is still inactive for the full period. The caller must be a verified Google email that matches the contact.
@@ -107,12 +111,16 @@ create or replace function public.iam_grant_ok(p_contact uuid) returns boolean l
       and exists (select 1 from auth.users u where u.id = auth.uid() and u.email_confirmed_at is not null)
       and i.notice_sent_at is not null
       and now() >= i.notice_sent_at + make_interval(days => i.access_days)
-      and now() >= i.last_active_at + make_interval(days => i.remind_days + i.notice_days + i.access_days));
+      and now() >= i.last_active_at + make_interval(days => i.remind_days + i.notice_days + i.access_days)
+      -- Membership rule: contact access is free for 1 year from the day it opens; after that the account must be renewed.
+      and (now() < i.notice_sent_at + make_interval(days => i.access_days + 365) or coalesce(i.renewed_until, '-infinity') > now()));
 $$;
 
-create or replace function public.iam_contact_grants() returns table (contact_id uuid, owner_email text, contact_name text, sealed jsonb, release_key text)
+drop function if exists public.iam_contact_grants();
+create or replace function public.iam_contact_grants() returns table (contact_id uuid, owner_email text, contact_name text, sealed jsonb, release_key text, access_until timestamptz)
 language sql security definer set search_path = '' as $$
-  select c.id, i.owner_email, c.name, c.sealed, s.release_key
+  select c.id, i.owner_email, c.name, c.sealed, s.release_key,
+         greatest(i.notice_sent_at + make_interval(days => i.access_days + 365), coalesce(i.renewed_until, '-infinity'))
   from public.worthy_iam_contacts c join public.worthy_iam i on i.user_id = c.user_id join public.worthy_iam_secrets s on s.contact_id = c.id
   where public.iam_grant_ok(c.id);
 $$;
