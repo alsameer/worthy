@@ -43,6 +43,7 @@ Deno.serve(async (req) => {
         for (const c of list) await send([c.email], 'You can now open the Worthy data shared with you', wrap(
           `<p>Hello ${esc(c.name)},</p><p><b>${esc(r.owner_email)}</b> has not used Worthy for a long time, and chose to let you open their financial records at this point.</p>
            <p>Sign in with this email address at <a href="${APP}/app.html#inherit">${APP}/app.html#inherit</a> and enter the access code they gave you. Worthy cannot open the data without that code.</p>
+           <p>Your access is free for one year from today, so you have time to collect what is needed. After that the account must be renewed to keep it open.</p>
            <p>If ${esc(r.owner_email)} signs in again, your access stops automatically.</p>`), [r.owner_email].filter(Boolean));
         if (list.length) { await mark({ access_opened_at: new Date().toISOString() }, 'access_opened_at'); out.opened++; }
         continue;
