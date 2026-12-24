@@ -44,7 +44,12 @@ export const Cloud = {
     const { error } = await sb.from(P).update({ key_blob: blob }).eq('user_id', this.user.id); if (error) throw error; this.keyBlob = blob;
   },
   // Pull everything newer than what we have. Returns names of versions that were replaced by a newer remote copy.
+  // Tell the server once a day that this account was opened, so "last seen" is accurate for long-lived sessions (no other detail is sent).
+  async seen() {
+    try { const k = new Date().toISOString().slice(0, 10) + (this.user?.id || ''); if (localStorage.getItem('worthy.seen') === k) return; const { error } = await sb.rpc('worthy_seen'); if (!error) localStorage.setItem('worthy.seen', k); } catch { /* not set up yet, or offline */ }
+  },
   async pull(S) {
+    this.seen();
     const { data, error } = await sb.from(T).select('id,rev,deleted,blob'); if (error) throw error;
     const changed = [];
     for (const r of data) {

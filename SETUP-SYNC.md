@@ -40,3 +40,5 @@ Edit `config.js`: set `SUPABASE_URL` and `SUPABASE_ANON_KEY`, commit, deploy. Op
 4. Anyone else who opens `/admin`, signed in or not, sees "Not found", and the database refuses their calls. The stats and flags tables cannot be read directly by anyone.
 5. Flags (`zakat`, `iam`, `insurance`, `logins`, `excel`, `usage_stats`) are toggled in **/admin → Feature flags**. In code use `flag('name')` from `flags.js`. Turning one off hides the feature everywhere and keeps saved data.
 6. Usage stats are opt-in and anonymous (see `stats.js` for the exact fields). Raw rows are kept 90 days, then only totals for 25 months. Country comes from the CDN request header and the IP address is never stored.
+
+7. **Accounts and activity** (after `admin.sql`): run `supabase/admin-accounts.sql` too. It adds a once-a-day "last opened" date per cloud account, the Accounts tab (last active, accounts away 1 or 2 years, delete after 2 years with a typed-email confirmation, refused if Inactive Account Manager is on) and the cloud activity figures. Accounts show their last sign-in until they open the updated app once.
