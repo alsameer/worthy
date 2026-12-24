@@ -6,7 +6,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 const $ = s => document.querySelector(s), root = $('#root');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = n => Number(n || 0).toLocaleString('en-IN');
-let sb = null, user = null, range = 30, tab = 'usage', data = null, flags = null, busy = '';
+let sb = null, user = null, range = 30, tab = 'usage', data = null, cloud = null, flags = null, busy = '', acc = null, accFilter = '1y';
 
 function loadLib() { return new Promise((res, rej) => { if (window.supabase) return res(); const s = document.createElement('script'); s.src = 'vendor/supabase.js'; s.onload = res; s.onerror = () => rej(new Error('Could not load the sign-in library')); document.head.appendChild(s); }); }
 const notFound = () => { root.innerHTML = '<div class="center"><h1>Not found</h1><p>There is nothing at this address.</p></div>'; };
@@ -23,7 +23,34 @@ async function boot() {
 async function load() {
   const r = await sb.rpc('admin_dashboard', { days: range });
   if (r.error) return notFound();
-  data = r.data; draw();
+  data = r.data;
+  const c = await sb.rpc('admin_cloud_activity', { days: range }); cloud = c.error ? null : c.data;   // null until admin-accounts.sql is run
+  draw();
+}
+async function loadAccounts() {
+  const r = await sb.rpc('admin_accounts', { f: accFilter, lim: 100, off_: 0 });
+  if (r.error) { acc = { error: r.error.message }; } else acc = r.data;
+  draw();
+}
+const GB = b => b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
+const idleText = d => d >= 730 ? Math.floor(d / 365) + 'y ' + Math.floor((d % 365) / 30) + 'm' : d >= 60 ? Math.floor(d / 30) + ' months' : d + ' days';
+function cloudView() {
+  if (!cloud) return `<div class="c s12"><h3>CLOUD ACCOUNT ACTIVITY</h3><div class="empty">Not available yet. Run supabase/admin-accounts.sql in the Supabase SQL editor.</div></div>`;
+  const f = cloud.freq, ft = Object.values(f).reduce((a, b) => a + b, 0) || 1, stick = cloud.mau ? Math.round(100 * cloud.dau / cloud.mau) : 0;
+  return `<div class="c s4 kpi"><h3>CLOUD ACTIVE TODAY · 7 · 30 DAYS</h3><div class="v">${num(cloud.dau)} · ${num(cloud.wau)} · ${num(cloud.mau)}</div><div class="d">Stickiness ${stick}% (today vs 30 days) · peak day ${num(cloud.peak_dau)}</div><span class="src">Exact, cloud accounts</span></div>
+   <div class="c s4 kpi"><h3>SERVER STORAGE</h3><div class="v">${GB(cloud.storage.bytes)}</div><div class="d">${num(cloud.storage.rows)} encrypted versions · ${cloud.accounts ? GB(cloud.storage.bytes / cloud.accounts) : '-'} per account</div><span class="src">Exact</span></div>
+   <div class="c s4"><h3>HOW OFTEN CLOUD USERS OPEN THE APP (LAST 30 DAYS)</h3>${bars(Object.entries(f).map(([k, v]) => [k + (k === '1' ? ' day' : ' days'), 100 * v / ft, num(v)]), 'g')}<div class="note">${num(cloud.tracked)} of ${num(cloud.accounts)} accounts have opened the updated app so far.</div></div>
+   <div class="c s8"><h3>CLOUD ACCOUNTS ACTIVE PER DAY</h3>${chart(cloud.series)}</div>
+   <div class="c s4"><h3>NEW CLOUD SIGN-UPS PER WEEK</h3>${bars(cloud.signups.map(w => [w.week.slice(5), 100 * w.n / Math.max(...cloud.signups.map(x => x.n)), num(w.n)]))}</div>`;
+}
+function accountsView() {
+  const fl = [['all', 'All'], ['1y', 'Away 1 year+'], ['2y', 'Away 2 years+']];
+  if (!acc) return '<div class="empty">Loading…</div>';
+  if (acc.error) return `<div class="c"><h3>ACCOUNTS</h3><div class="empty">Not available yet. Run supabase/admin-accounts.sql in the Supabase SQL editor. (${esc(acc.error)})</div></div>`;
+  const k = acc.counts;
+  return `<div class="bar"><div>${fl.map(([v, l]) => `<button class="chip" data-f="${v}" aria-pressed="${v === accFilter}">${l}</button>`).join('')}</div><span class="mut small">${num(k.all)} accounts · ${num(k.y1)} away 1 year+ · ${num(k.y2)} away 2 years+ (${GB(k.bytes_y2)} of encrypted data)</span></div>
+  <div class="c"><h3>CLOUD ACCOUNTS, LONGEST AWAY FIRST</h3><p class="mut" style="margin-top:0">Last active is the later of the last time the app was opened and the last sign-in. Accounts that have not opened the updated app yet show their last sign-in. Delete is only allowed after 2 years away, never for an account with Inactive Account Manager switched on. Deleting removes the account and all its encrypted data and cannot be undone.</p>
+  ${acc.rows.length ? `<table><tr><th>Email</th><th>Joined</th><th>Last active</th><th>Away</th><th>Versions</th><th>Size</th><th></th></tr>${acc.rows.map(r => `<tr><td>${esc(r.email || '(no email)')}${r.iam ? ' <span class="pill on">IAM on</span>' : ''}</td><td class="mut small">${new Date(r.created_at).toLocaleDateString()}</td><td class="mut small">${new Date(r.last_active).toLocaleDateString()}</td><td>${r.idle >= 730 ? `<span class="pill off">${idleText(r.idle)}</span>` : idleText(r.idle)}</td><td>${num(r.versions)}</td><td>${GB(r.bytes)}</td><td style="text-align:right">${r.idle >= 730 && !r.iam ? `<button class="btn ghost" data-del="${esc(r.id)}" data-em="${esc(r.email || '')}">Delete…</button>` : ''}</td></tr>`).join('')}</table>${k.all > acc.rows.length && accFilter === 'all' ? '<div class="note">Showing the 100 who have been away longest.</div>' : ''}` : '<div class="empty">No accounts match.</div>'}</div>`;
 }
 
 const bars = (rows, cls) => rows.length ? rows.map(([k, pct, n]) => `<div class="hb"><span class="k" title="${esc(k)}">${esc(k)}</span><span class="t"><i class="${cls || ''}" style="width:${Math.max(1, Math.min(100, pct))}%"></i></span><span class="n">${esc(n)}</span></div>`).join('') : '<div class="empty">No data yet</div>';
@@ -62,7 +89,8 @@ function usage() {
    <div class="c s3 kpi"><h3>OPTED-IN INSTALLS</h3><div class="v">${num(i.total)}</div><div class="d">+${num(i.new)} new · ${num(n)} active in range</div><span class="src">Sample, opt-in only</span></div>
    <div class="c s3 kpi"><h3>ACTIVE TODAY · 7 DAYS · 30 DAYS</h3><div class="v">${num(i.dau)} · ${num(i.wau)} · ${num(i.mau)}</div><div class="d">Opted-in installs</div><span class="src">Sample, opt-in only</span></div>
    <div class="c s3 kpi"><h3>ZAKAT SWITCHED ON</h3><div class="v">${zk}</div><div class="d">${num(f.zakat || 0)} of ${num(n)} installs</div><span class="src">Sample, opt-in only</span></div>
-   <div class="c s8"><h3>DAILY ACTIVE INSTALLS</h3>${chart(data.series)}</div>
+   ${cloudView()}
+   <div class="c s8"><h3>DAILY ACTIVE INSTALLS (OPTED-IN)</h3>${chart(data.series)}</div>
    <div class="c s4"><h3>STORAGE MODE</h3>${mt ? `<div class="donut"><div class="ring" style="background:conic-gradient(var(--green) 0 ${cloudPct}%,var(--gold) ${cloudPct}% 100%)"></div><div class="leg"><div><i style="background:var(--green)"></i>Cloud sync ${cloudPct}%</div><div><i style="background:var(--gold)"></i>Device only ${100 - cloudPct}%</div></div></div><div class="note">Offline launches: ${data.offline_pct}% of app opens. ${num(data.synced.accounts)} cloud accounts have saved versions, averaging ${data.synced.avg_versions} each.</div>` : '<div class="empty">No data yet</div>'}</div>
    <div class="c s5"><h3>COUNTRY</h3>${bars(share(data.country, 0))}<div class="note">Country only. Groups under 5 installs are combined.</div></div>
    <div class="c s7"><h3>MEDIAN TIME PER ACTIVE DAY, BY SECTION</h3>${secs.length ? bars(secs.map(([k, v]) => [nm(k), 100 * v / smax, mmss(v)]), 'g') : '<div class="empty">Shown once 5 installs have used a section</div>'}</div>
@@ -84,11 +112,19 @@ function flagsView() {
 
 function draw() {
   root.innerHTML = `<header><div class="in"><h1>Worthy admin</h1><div class="who">${esc(user.email)} · superadmin <button id="so">Sign out</button></div></div>
-  <div class="tabs" role="tablist"><button role="tab" aria-selected="${tab === 'usage'}" data-t="usage">Usage</button><button role="tab" aria-selected="${tab === 'flags'}" data-t="flags">Feature flags</button></div></header>
-  <main>${tab === 'usage' ? usage() : flagsView()}</main>`;
+  <div class="tabs" role="tablist"><button role="tab" aria-selected="${tab === 'usage'}" data-t="usage">Usage</button><button role="tab" aria-selected="${tab === 'flags'}" data-t="flags">Feature flags</button><button role="tab" aria-selected="${tab === 'accounts'}" data-t="accounts">Accounts</button></div></header>
+  <main>${tab === 'usage' ? usage() : tab === 'accounts' ? accountsView() : flagsView()}</main>`;
   $('#so').onclick = async () => { await sb.auth.signOut(); location.reload(); };
-  root.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; draw(); });
-  root.querySelectorAll('.chip').forEach(b => b.onclick = async () => { range = +b.dataset.r; await load(); });
+  root.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; if (tab === 'accounts' && !acc) { draw(); loadAccounts(); } else draw(); });
+  root.querySelectorAll('.chip[data-r]').forEach(b => b.onclick = async () => { range = +b.dataset.r; await load(); });
+  root.querySelectorAll('.chip[data-f]').forEach(b => b.onclick = async () => { accFilter = b.dataset.f; acc = null; draw(); await loadAccounts(); });
+  root.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const em = b.dataset.em, t = prompt(`Delete ${em} and all their encrypted data? This cannot be undone.\n\nType the email to confirm:`);
+    if (t === null) return;
+    const r = await sb.rpc('admin_delete_account', { uid: b.dataset.del, confirm_email: t.trim() });
+    if (r.error) alert('Not deleted: ' + r.error.message); else alert('Deleted. ' + GB(r.data.bytes) + ' cleared.');
+    acc = null; draw(); await loadAccounts();
+  });
   const rf = $('#rf'); if (rf) rf.onclick = async e => { e.preventDefault(); await load(); };
   root.querySelectorAll('.sw').forEach(b => b.onclick = async () => {
     const k = b.dataset.k, f = flags.find(x => x.key === k), to = !f.enabled;
