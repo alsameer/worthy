@@ -6,7 +6,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 const $ = s => document.querySelector(s), root = $('#root');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = n => Number(n || 0).toLocaleString('en-IN');
-let sb = null, user = null, range = 30, tab = 'usage', data = null, cloud = null, flags = null, busy = '', acc = null, accFilter = '1y';
+let sb = null, user = null, range = 30, tab = 'usage', data = null, cloud = null, flags = null, busy = '', acc = null, accFilter = '1y', tk = null, tkStatus = 'open', tkErr = '';
 
 function loadLib() { return new Promise((res, rej) => { if (window.supabase) return res(); const s = document.createElement('script'); s.src = 'vendor/supabase.js'; s.onload = res; s.onerror = () => rej(new Error('Could not load the sign-in library')); document.head.appendChild(s); }); }
 const notFound = () => { root.innerHTML = '<div class="center"><h1>Not found</h1><p>There is nothing at this address.</p></div>'; };
@@ -18,7 +18,7 @@ async function boot() {
   if (!user) { root.innerHTML = '<div class="center"><h1>Worthy admin</h1><p>Sign in to continue.</p><button class="btn" id="go">Sign in with Google</button></div>'; $('#go').onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/admin' } }); return; }
   const r = await sb.rpc('admin_flags');            // the first server check: refused for anyone but the superadmin
   if (r.error) return notFound();
-  flags = r.data; await load(); 
+  flags = r.data; await load(); loadTickets();
 }
 async function load() {
   const r = await sb.rpc('admin_dashboard', { days: range });
@@ -103,6 +103,28 @@ function usage() {
   </div>`;
 }
 
+async function loadTickets() {
+  const r = await sb.rpc('admin_tickets', { p_status: tkStatus === 'all' ? null : tkStatus });
+  if (r.error) { tkErr = /does not exist|schema cache/.test(r.error.message) ? 'Support tickets are not set up yet. Run supabase/support.sql in the Supabase SQL editor.' : r.error.message; tk = { counts: {}, rows: [] }; } else { tk = r.data; tkErr = ''; }
+  draw();
+}
+const when = t => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const KIND = { question: 'Question', suggestion: 'Suggestion', problem: 'Problem' };
+function ticketsView() {
+  if (!tk) { loadTickets(); return '<div class="c"><p class="mut">Loading…</p></div>'; }
+  const n = tk.counts || {};
+  const link = u => /^https:\/\/\S+$/i.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">Shared link</a>` : '';
+  return `<div class="bar"><div>${[['open', 'Open'], ['answered', 'Answered'], ['closed', 'Closed'], ['all', 'All']].map(([k, l]) => `<button class="chip" data-ts="${k}" aria-pressed="${k === tkStatus}">${l}${k !== 'all' ? ' ' + num(n[k]) : ''}</button>`).join('')}</div><span class="mut small"><a href="#" id="tkrf">Refresh</a></span></div>
+  ${tkErr ? `<div class="c"><p class="err" style="margin:0">${esc(tkErr)}</p></div>` : ''}
+  ${tk.rows.length ? tk.rows.map(t => `<div class="c" style="margin-bottom:12px"><h3>${esc(KIND[t.kind] || t.kind).toUpperCase()} · <span class="pill ${t.status === 'closed' ? 'off' : 'on'}">${esc(t.status)}</span></h3>
+    <div><b>${esc(t.subject)}</b></div><div class="mut small">${esc(t.email)} · ${esc(when(t.created_at))}${t.app_version ? ' · app v' + esc(t.app_version) : ''} ${link(t.link)}</div>
+    <p style="white-space:pre-wrap">${esc(t.body)}</p>
+    ${t.reply ? `<div class="note"><b>Your reply</b> ${t.replied_at ? '· ' + esc(when(t.replied_at)) : ''}<br><span style="white-space:pre-wrap">${esc(t.reply)}</span></div>` : ''}
+    <textarea data-rp="${esc(t.id)}" rows="3" maxlength="4000" placeholder="${t.reply ? 'Write a new reply (replaces the one above)' : 'Write a reply. The user reads it inside Worthy.'}" style="width:100%;margin-top:8px;font:inherit"></textarea>
+    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-send="${esc(t.id)}">Send reply</button><button class="btn ghost" data-sendclose="${esc(t.id)}">Reply and close</button>${t.status !== 'closed' ? `<button class="btn ghost" data-close="${esc(t.id)}">Close</button>` : ''}<button class="btn ghost" data-del="${esc(t.id)}">Delete</button></div></div>`).join('') : '<div class="c"><div class="empty">No tickets here</div></div>'}
+  <div class="note">Users see replies inside the app. Ticket text is never combined with vault data, which stays encrypted. Delete tickets once they are no longer needed.</div>`;
+}
+
 function flagsView() {
   return `<div class="c"><h3>FEATURE FLAGS</h3><p class="mut" style="margin-top:0">Turning a flag off hides that feature from every user the next time their app opens or refreshes (within about 10 minutes for open apps). Saved data is not touched, and turning the flag on again brings everything back.</p>
   <table><tr><th>Feature</th><th>What it controls</th><th>Key</th><th>Status</th><th>Changed</th><th style="text-align:right">Enabled</th></tr>
@@ -112,8 +134,8 @@ function flagsView() {
 
 function draw() {
   root.innerHTML = `<header><div class="in"><h1>Worthy admin</h1><div class="who">${esc(user.email)} · superadmin <button id="so">Sign out</button></div></div>
-  <div class="tabs" role="tablist"><button role="tab" aria-selected="${tab === 'usage'}" data-t="usage">Usage</button><button role="tab" aria-selected="${tab === 'flags'}" data-t="flags">Feature flags</button><button role="tab" aria-selected="${tab === 'accounts'}" data-t="accounts">Accounts</button></div></header>
-  <main>${tab === 'usage' ? usage() : tab === 'accounts' ? accountsView() : flagsView()}</main>`;
+  <div class="tabs" role="tablist"><button role="tab" aria-selected="${tab === 'usage'}" data-t="usage">Usage</button><button role="tab" aria-selected="${tab === 'tickets'}" data-t="tickets">Support${tk?.counts?.open ? ' (' + tk.counts.open + ')' : ''}</button><button role="tab" aria-selected="${tab === 'flags'}" data-t="flags">Feature flags</button><button role="tab" aria-selected="${tab === 'accounts'}" data-t="accounts">Accounts</button></div></header>
+  <main>${tab === 'usage' ? usage() : tab === 'tickets' ? ticketsView() : tab === 'accounts' ? accountsView() : flagsView()}</main>`;
   $('#so').onclick = async () => { await sb.auth.signOut(); location.reload(); };
   root.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; if (tab === 'accounts' && !acc) { draw(); loadAccounts(); } else draw(); });
   root.querySelectorAll('.chip[data-r]').forEach(b => b.onclick = async () => { range = +b.dataset.r; await load(); });
@@ -126,6 +148,18 @@ function draw() {
     acc = null; draw(); await loadAccounts();
   });
   const rf = $('#rf'); if (rf) rf.onclick = async e => { e.preventDefault(); await load(); };
+  root.querySelectorAll('[data-ts]').forEach(b => b.onclick = () => { tkStatus = b.dataset.ts; loadTickets(); });
+  const tr = $('#tkrf'); if (tr) tr.onclick = e => { e.preventDefault(); loadTickets(); };
+  const reply = async (id, close, sendText) => {
+    const txt = sendText ? (root.querySelector(`[data-rp="${id}"]`).value || '').trim() : '';
+    if (sendText && !txt) return alert('Write a reply first.');
+    const r = await sb.rpc('admin_ticket_reply', { p_id: id, p_reply: txt, p_close: close });
+    if (r.error) alert('Could not save: ' + r.error.message); else loadTickets();
+  };
+  root.querySelectorAll('[data-send]').forEach(b => b.onclick = () => reply(b.dataset.send, false, true));
+  root.querySelectorAll('[data-sendclose]').forEach(b => b.onclick = () => reply(b.dataset.sendclose, true, true));
+  root.querySelectorAll('[data-close]').forEach(b => b.onclick = () => reply(b.dataset.close, true, false));
+  root.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('Delete this ticket for good?')) return; const r = await sb.rpc('admin_ticket_delete', { p_id: b.dataset.del }); if (r.error) alert('Could not delete: ' + r.error.message); else loadTickets(); });
   root.querySelectorAll('.sw').forEach(b => b.onclick = async () => {
     const k = b.dataset.k, f = flags.find(x => x.key === k), to = !f.enabled;
     if (!confirm(`${to ? 'Turn on' : 'Turn off'} "${f.label}" for all users?` + (to ? '' : '\n\nIt will be hidden from everyone. Their saved data is kept.'))) return;
