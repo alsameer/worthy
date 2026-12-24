@@ -6,6 +6,8 @@ import { toMinor, itemValue, totals, byCategory, fmt, purityFactor, metalRate, f
 
 import * as ZK from './zakat-ui.js';
 import * as INS from './insurance-ui.js';
+import * as ZAKAT from './zakat.js';
+import * as INSMOD from './insurance.js';
 import * as LG from './logins-ui.js';
 import * as IAM from './iam-ui.js';
 import { flag, onFlags } from './flags.js';
@@ -23,7 +25,7 @@ const COLORS = ['#006845', '#E3B450', '#06392A', '#4FA37C', '#B45309', '#8CC9A9'
 const DEFAULT_RATES = () => ({ fetchedAt: null, source: 'Manual values (live rates not fetched)', fx: { USD: 85, EUR: 92, GBP: 107, AED: 23.1, SGD: 63, CAD: 61, AUD: 55, JPY: 0.56, CHF: 95 }, metal: { gold: 12500, silver: 150, platinum: 3300 }, premium: { gold: 0, silver: 0, platinum: 0 }, over: {} });
 let S = null;           // decrypted app state
 let route = 'welcome', W = null; // W = working copy of version being edited
-const STARTERS = [['Savings account', 'asset', 'Cash and bank', 'Savings account'], ['Fixed deposit', 'asset', 'Deposits', 'Bank fixed deposit'], ['EPF', 'asset', 'Retirement', 'EPF'], ['PPF', 'asset', 'Retirement', 'PPF'], ['Gold jewellery', 'asset', 'Gold and precious metals', 'Gold jewellery'], ['Stocks', 'asset', 'Equity', 'Indian stocks'], ['Mutual funds', 'asset', 'Mutual funds and ETFs', 'Equity fund'], ['Home', 'asset', 'Real estate', 'Primary home'], ['Car', 'asset', 'Vehicles', 'Car'], ['Home loan', 'liability', 'Home and property loans', 'Home loan'], ['Car loan', 'liability', 'Vehicle loans', 'Car loan'], ['Credit card', 'liability', 'Personal and consumer credit', 'Credit card outstanding']];
+const STARTERS = [['Savings account', 'asset', 'Cash and bank', 'Savings account'], ['Fixed deposit', 'asset', 'Deposits', 'Bank fixed deposit'], ['Interest to give away', 'asset', 'Interest to give away', 'Savings account interest'], ['EPF', 'asset', 'Retirement', 'EPF'], ['PPF', 'asset', 'Retirement', 'PPF'], ['Gold jewellery', 'asset', 'Gold and precious metals', 'Gold jewellery'], ['Stocks', 'asset', 'Equity', 'Indian stocks'], ['Mutual funds', 'asset', 'Mutual funds and ETFs', 'Equity fund'], ['Home', 'asset', 'Real estate', 'Primary home'], ['Car', 'asset', 'Vehicles', 'Car'], ['Home loan', 'liability', 'Home and property loans', 'Home loan'], ['Car loan', 'liability', 'Vehicle loans', 'Car loan'], ['Credit card', 'liability', 'Personal and consumer credit', 'Credit card outstanding']];
 let picked = new Set(['Savings account']), allocView = 'cat';
 let initErr = '', hideSheetFn = null, unlockedAt = 0, hiddenAt = 0;
 const newState = () => { const st = { settings: { fmt: 'in', blur: false, showPersonal: false, hiddenCats: [], lastBackup: null, currencies: BASE_CURRENCIES.slice(), customOwners: [], customCats: [], customSubs: {}, recent: [] }, versions: [], pinned: null, rates: DEFAULT_RATES() }; ZK.setDefaults(st); INS.setDefaults(st); return st; };
@@ -594,7 +596,35 @@ function autosave() {
   asT = setTimeout(async () => { if (!W || !S || !dirty()) return; S.autosave = { at: new Date().toISOString(), baseId: W.baseId, fromId: W.fromId || null, keepIds: !!W.keepIds, name: W.name, asOf: W.asOf, items: W.items, rates: W.rates, orig: W.orig }; try { if (!Cloud.active) await Vault.save(S); } catch (e) { console.error(e); } }, 1500);
 }
 const clearAuto = async () => { clearTimeout(asT); if (S?.autosave) { S.autosave = null; if (!Cloud.active && !S.demo) await Vault.save(S).catch(() => { }); } };
-const sampleItems = () => [mkItem('asset', 'Cash and bank', 'Savings account', 'HDFC savings', { amount: 42000000 }), mkItem('asset', 'Deposits', 'Bank fixed deposit', 'SBI FD', { amount: 80000000 }), mkItem('asset', 'Retirement', 'EPF', 'EPF', { amount: 125000000 }), mkItem('asset', 'Real estate', 'Primary home', 'Flat', { amount: 950000000 }), mkItem('liability', 'Home and property loans', 'Home loan', 'Home loan', { amount: 420000000 })];
+// Demo only: a Zakat plan that is active with part of it paid, and a few insurance policies.
+const isoAdd = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+function seedDemo(st, v) {
+  const t = today(), now = new Date().toISOString(), ago = n => isoAdd(t, -n);
+  st.settings.zakat = { ...st.settings.zakat, enabled: true };
+  const rules = { ...ZAKAT.DEFAULT_RULES() };
+  const calc = { rules, overrides: {}, zakatDate: v.asOf, enabledAt: now };
+  st.zakat.calcs[v.id] = calc;
+  const r = ZAKAT.calcZakat(v, calc), due = r.totals.due, give = r.totals.giveAway || 0;
+  const pct = (n, p) => Math.round(n * p / 100 / 100) * 100;
+  const L = (purpose, recipient, planned, extra = {}) => ({ id: uid(), purpose, recipient, planned, target: '', remind: 'none', notes: '', created: ago(70), ...extra });
+  const lines = [L('poor', 'Neighbourhood families (monthly rations)', pct(due, 35), { remind: 'monthly' }), L('medical', 'Hospital bills of needy patients', pct(due, 25)), L('education', 'School fees for two students', pct(due, 20)), L('orphanage', 'Local orphanage', pct(due, 20))];
+  if (give > 0) lines.push(L('interest', 'Given away without reward', give));
+  const P = (line, frac, date, recipient, via) => ({ id: uid(), lineId: line.id, amount: Math.round(line.planned * frac / 100) * 100, date, recipient, via, note: '' });
+  const payments = [P(lines[0], 0.5, ago(55), 'Rations, December', 'Bank transfer'), P(lines[0], 0.25, ago(20), 'Rations, January', 'UPI'), P(lines[1], 0.6, ago(33), 'City hospital', 'Bank transfer'), P(lines[2], 1, ago(48), 'School fees, term 2', 'Cheque')];
+  if (give > 0) payments.push(P(lines[4], 0.5, ago(12), 'Charity trust', 'Bank transfer'));
+  st.zakat.plans.push({ id: uid(), name: 'Zakat ' + t.slice(0, 4), versionId: v.id, start: ago(75), end: isoAdd(t, 290), lines, payments, createdAt: now });
+  const m = n => n * 100, N = (name, relation, pct2) => ({ name, relation, pct: pct2 });
+  const base = { insurer: '', policyNo: '', insured: 'Self', source: '', linked: '', conditions: '', nominees: [N('Spouse', 'Spouse', 100)], freq: 'yearly', premium: 0, nextDue: '', expiry: '', helpline: '', docLocation: '', docUrl: '', notes: '', share: true, updatedAt: now };
+  const mk = (type, o) => ({ id: uid(), type, checklist: INSMOD.defaultChecklist(type), ...base, ...o });
+  st.insurance.policies.push(
+    mk('term', { name: 'Term life 2 crore', insurer: 'HDFC Life', policyNo: 'TL-4821907', sum: m(20000000), premium: m(24500), nextDue: isoAdd(t, 18), expiry: isoAdd(t, 365 * 22), helpline: '1800 266 9777', docLocation: 'Folder in the Drive, Insurance', nominees: [N('Spouse', 'Spouse', 70), N('Child', 'Child', 30)] }),
+    mk('health', { name: 'Family health floater', insurer: 'Niva Bupa', policyNo: 'FH-7745120', insured: 'Self, spouse, child', sum: m(1000000), premium: m(31800), nextDue: isoAdd(t, 52), expiry: isoAdd(t, 52), helpline: '1860 500 8888' }),
+    mk('accident', { name: 'Personal accident cover', insurer: 'Tata AIG', policyNo: 'PA-3390218', sum: m(5000000), premium: m(3200), nextDue: isoAdd(t, -6), expiry: isoAdd(t, 200) }),
+    mk('bundled', { name: 'Salary account accident cover', insurer: 'HDFC Bank', source: 'Bank account', linked: 'Salary account', conditions: 'Account must be active and have a salary credit in the last 90 days.', sum: m(2500000), freq: 'none', nominees: [N('Spouse', 'Spouse', 100)] }),
+    mk('group', { name: 'Employer group term cover', insurer: 'ICICI Lombard (employer)', policyNo: 'GRP-55120', sum: m(7500000), freq: 'none', notes: 'Ends when I leave the company.', share: false }),
+  );
+}
+const sampleItems = rich => [mkItem('asset', 'Cash and bank', 'Savings account', 'HDFC savings', { amount: 42000000 }), mkItem('asset', 'Deposits', 'Bank fixed deposit', 'SBI FD', { amount: 80000000 }), mkItem('asset', 'Retirement', 'EPF', 'EPF', { amount: 125000000 }), mkItem('asset', 'Real estate', 'Primary home', 'Flat', { amount: 950000000 }), mkItem('liability', 'Home and property loans', 'Home loan', 'Home loan', { amount: 420000000 }), ...(rich ? [mkItem('asset', 'Gold and precious metals', 'Gold jewellery', 'Family gold', { grams: 120 }), mkItem('asset', 'Mutual funds and ETFs', 'Index fund', 'Nifty 50 index fund', { units: 1800, price: 2450000 }), mkItem('asset', 'Interest to give away', 'Savings account interest', 'Savings interest this year', { amount: 1850000 })] : [])];
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]'); if (!el) return; const a = el.dataset.act, id = el.dataset.id;
   if (el.tagName === 'A') e.preventDefault();
@@ -633,7 +663,7 @@ document.addEventListener('click', async e => {
       case 'starter': { const n = el.dataset.k; picked.has(n) ? picked.delete(n) : picked.add(n); render(); break; }
       case 'startgo': { startEdit(null, null); W.items = STARTERS.filter(([n]) => picked.has(n)).map(([, k, c, sub, nm]) => mkItem(k, c, sub, undefined, { starter: true })); W.name = ''; render(); break; }
       case 'sample': { startEdit(null, null); W.items = sampleItems(); W.sample = true; render(); break; }
-      case 'demo': { S = newState(); S.demo = true; const now = new Date().toISOString(); S.versions.push({ id: uid(), name: 'Sample data', asOf: today(), status: 'saved', notes: '', capturedAt: now, modifiedAt: now, items: sampleItems(), rates: JSON.parse(JSON.stringify(S.rates)), history: [] }); unlockedAt = Date.now(); go('home'); break; }
+      case 'demo': { S = newState(); S.demo = true; const now = new Date().toISOString(); S.versions.push({ id: uid(), name: 'Sample data', asOf: today(), status: 'saved', notes: '', capturedAt: now, modifiedAt: now, items: sampleItems(true), rates: JSON.parse(JSON.stringify(S.rates)), history: [] }); seedDemo(S, S.versions[0]); unlockedAt = Date.now(); go('home'); break; }
       case 'allocview': allocView = el.dataset.k; render(); break;
       case 'updnow': { const l = latest(); startEdit(null, l, { keepIds: true }); if (!l) openItem(); break; }
       case 'newver': {
