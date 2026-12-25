@@ -1,1 +1,1 @@
-{ "private": true, "type": "module", "scripts": { "test": "node --test tests/zakat.test.js tests/insurance.test.js tests/iam.test.js tests/support.test.js" } }
+{ "private": true, "type": "module", "scripts": { "test": "node --test tests/zakat.test.js tests/insurance.test.js tests/iam.test.js tests/support.test.js wellthy/tests/*.test.js" } }
