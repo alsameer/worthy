@@ -7,3 +7,6 @@ Optional (Settings, Optional modules). Files: `zakat.js` (pure rules, calculatio
 Zakat calculation belongs to a version; distribution plans are separate records that can be linked to a version and never overlap in dates. Zakat data is stored with the settings record, so it is encrypted and synced like the rest.
 
 Brand and style: see STYLE-GUIDE.md (visual: brand.html).
+
+## Wellthy
+The health app, in `wellthy/`. It is a separate app with its own address (wellthy.worthy.co.in), database schema and keys, and shares only the login. It must not import from outside its folder, and nothing here may import from it. Start with `wellthy/README.md`.

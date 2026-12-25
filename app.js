@@ -210,9 +210,9 @@ const setGroups = () => {
   ...(flag('support') ? [['set-support', 'Support', SP.summary()]] : []),
   ['set-privacy', 'Privacy and usage stats', Stats.on ? 'Sharing anonymous stats' : 'Off. Nothing is shared'],
   ['set-about', 'About Worthy', 'Version ' + APP_VERSION + ' · how it works, privacy']];
-  return [...(feat.length ? [['Features', feat]] : []), ['Settings', set]];
+  return [...(feat.length ? [['Features', feat]] : []), ['Settings', set], ['Also from us', [['wellthy', 'Wellthy', 'Your family\'s health records. Same login, separate data']]]];
 };
-const srow = (k, t, sub, on) => `<button class="srow ${on ? 'on' : ''}" data-act="nav" data-k="${k}"><span class="sp"><b>${t}</b><small>${sub}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
+const srow = (k, t, sub, on) => k === 'wellthy' ? `<a class="srow" style="text-decoration:none;color:inherit" href="https://wellthy.worthy.co.in"><span class="sp"><b>${t}</b><small>${sub}</small></span><span class="chev" aria-hidden="true">›</span></a>` : `<button class="srow ${on ? 'on' : ''}" data-act="nav" data-k="${k}"><span class="sp"><b>${t}</b><small>${sub}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
 function setList() { const act = route === 'settings' ? 'set-display' : route; return `<h1 class="topbar mhd">More</h1>${setGroups().map(([h, rows]) => `<h2 class="sgh">${h}</h2><div class="slist">${rows.map(([k, t, sub]) => srow(k, t, sub, k === act)).join('')}</div>`).join('')}`; }
 function shell(body) {
   const cur = route === 'edit' || route === 'compare' ? 'home' : isSet(route) ? 'settings' : route === 'zplan' ? 'zakat' : route;

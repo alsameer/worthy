@@ -1,0 +1,147 @@
+// Starts the app: sign-in, passphrase, lock, routes and the frame around every screen. Screens live in the *-ui.js files.
+import * as CFG from './config.js';
+import { createStore, browserCache } from './store.js';
+import { html, $, icon, logo, toast, dialog, closeDialog, field, input, select, check, plural } from './ui.js';
+import { attention, isDate, age, today, reminderDates } from './health.js';
+import home from './home-ui.js'; import records from './records-ui.js'; import meds from './meds-ui.js'; import plan from './plan-ui.js';
+import report from './report-ui.js'; import share from './share-ui.js'; import output from './export-ui.js'; import settings from './settings-ui.js'; import forms from './forms.js';
+
+const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { db: { schema: CFG.SCHEMA }, auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true } });
+const isOffline = e => !navigator.onLine || /failed to fetch|networkerror|load failed|network request/i.test(e?.message || '');
+const api = {
+  isOffline,
+  async rpc(fn, args) { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw Object.assign(new Error(error.message || 'Something went wrong'), { code: error.code }); return data; },
+};
+const screens = {}, actions = {}, after = [];
+let stage = 'loading', idle, remindT, booted = false;
+
+export const A = {
+  S: createStore(api, browserCache()), CFG, flags: {}, pid: null, state: {}, sb,
+  screen: (n, f) => { screens[n] = f; }, on: (n, f) => { actions[n] = f; }, after: f => { after.push(f); },
+  flag: k => A.flags[k] === true,
+  person: (id = A.pid) => A.S.person(id), recs: (t, id = A.pid) => A.S.of(id, t),
+  has: (s, id = A.pid) => !!A.person(id)?.sections.includes(s), can: (s, id = A.pid) => !!A.person(id)?.canEdit && (!s || A.has(s, id)),
+  go: h => { if (location.hash === '#/' + h) A.render(); else location.hash = '#/' + h; },
+  route: () => { const [n, ...p] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent); return { n: screens[n] ? n : 'home', p }; },
+  render, rpc: api.rpc,
+  // The passphrase again, before anything that takes data out, shares it or deletes it
+  reauth: (why, ok = 'Continue') => dialog({ title: 'Enter your passphrase', body: html`<p>${why}</p>${field('Passphrase', input('pw', '', { type: 'password', required: true, auto: 'current-password', focus: true }))}`, ok, submit: async v => { if (!await A.S.check(v.pw)) throw new Error('That passphrase is not right.'); return true; } }),
+  async run(f, done) { try { const r = await f(); if (done) toast(done); return r; } catch (e) { console.error(e); toast(isOffline(e) ? 'No connection. Nothing was changed.' : e.message, true); } },
+  by: () => A.S.me.email, consent: (purpose, profile = null) => A.S.me.consents.find(c => c.purpose === purpose && c.profile === profile),
+  // The server gets a list of dates and nothing about what they are for
+  queueReminders() { clearTimeout(remindT); if (A.S.offline || !A.S.me.account.prefs.reminders) return; remindT = setTimeout(() => A.run(() => api.rpc('set_reminders', { p_dates: [...new Set(A.S.people.filter(p => p.canEdit).flatMap(p => reminderDates(A.S.of(p.id), A.S.settings.lead ?? 3)))].sort() })), 1500); },
+};
+for (const m of [forms, home, records, meds, plan, report, share, output, settings]) m(A);
+
+// ---------------------------------------------------------------- frame
+const NAV = () => [['home', 'Home'], ['records', 'Records'], ['add', 'Add'], ...(A.flag('medicines') ? [['medicines', 'Medicines']] : []), ...(A.flag('plan') ? [['plan', 'Plan']] : []), ['more', 'More']];
+const TAB = { home: 'home', family: 'home', notifications: 'home', records: 'records', test: 'records', report: 'records', saved: 'records', medicines: 'medicines', plan: 'plan' };
+const initial = n => (n || '?').trim()[0]?.toUpperCase() || '?';
+export const avatar = p => html`<span class="av c${A.S.people.indexOf(p) % 5}" aria-hidden="true">${initial(p.card.name)}</span>`;
+function frame(body, n) {
+  const p = A.person(), cur = TAB[n] || 'more', alerts = A.state.alerts || 0;
+  const sub = p && [p.card.relation, isDate(p.card.dob) && plural(age(p.card.dob), 'year'), !p.mine && `shared by ${p.owner_email}`].filter(Boolean).join(' · ');
+  return html`<div class="shell"><nav class="nav" aria-label="Main"><div class="brand">${logo()}<small>${CFG.TAGLINE}</small></div>
+    ${NAV().map(([k, l]) => html`<button data-a="${k === 'add' ? 'add' : 'go'}" data-v="${k}" class="${k === 'add' ? 'add' : cur === k ? 'on' : ''}" ${cur === k ? html`aria-current="page"` : ''}>${icon(k === 'more' ? 'more' : k)}<span>${l}</span></button>`)}
+    <span class="sp"></span><button data-a="lock">${icon('lock')}<span>Lock</span></button></nav>
+    <main class="main" id="main" tabindex="-1"><header class="who">${p ? html`<button class="person" data-a="people" aria-haspopup="dialog">${avatar(p)}<span class="sp"><b>${p.card.name}</b><small>${sub || (p.mine ? 'Your record' : '')}</small></span>${icon('down', 18)}</button>` : html`<span class="sp"></span>`}
+      <button class="ib bell" data-a="go" data-v="notifications" aria-label="Notifications${alerts ? `, ${alerts} new` : ''}">${icon('bell')}${alerts ? html`<i>${alerts > 9 ? '9+' : alerts}</i>` : ''}</button></header>
+      ${A.S.offline ? html`<div class="note warn" role="status">You are offline. You can read your records. Changes need a connection. <button class="lnk" data-a="sync">Try again</button></div>` : ''}
+      ${A.S.unreadable ? html`<div class="note warn">${plural(A.S.unreadable, 'record')} could not be opened on this device. Nothing has been deleted.</div>` : ''}
+      ${A.S.me.account.status === 'paused' ? html`<div class="note warn">Wellthy is paused: no emails, and people you share with cannot open your records. <button class="lnk" data-a="resume">Resume</button></div>` : ''}
+      ${A.S.conflicts.length ? html`<div class="note warn">${plural(A.S.conflicts.length, 'record was', 'records were')} also changed on another device. <button class="lnk" data-a="conflict">Compare</button></div>` : ''}
+      ${body}</main></div>`;
+}
+const full = (body, wide) => html`<main class="full" id="main"><div class="panel ${wide ? 'wide' : ''}">${logo(false)}${body}</div></main>`;
+
+// ---------------------------------------------------------------- before the records open
+const STAGES = {
+  loading: () => html`<p class="mut">Opening…</p>`,
+  signin: () => html`<h1>Your family's health, in one private place</h1><p>Sign in with Google. If you use ${CFG.SISTER.name}, use the same account.</p><button class="btn block" data-a="signin">Continue with Google</button>
+    <p class="mut">Your records are encrypted on this device before they are saved. Nobody at Wellthy can read them. <a href="privacy.html">Privacy notice</a></p>`,
+  closed: () => html`<h1>Wellthy is not open to everyone yet</h1><p>You are signed in as ${A.S.me.email}. We are opening Wellthy to a few people first. Nothing has been stored about your health.</p><button class="btn ghost block" data-a="signout">Sign out</button><p class="mut"><a href="${CFG.SISTER.url}">Go to ${CFG.SISTER.name}</a></p>`,
+  setup: () => html`<span class="step">Step 1 of 3</span><h1>Choose a passphrase</h1><p>It locks your health records. You type it each time you open Wellthy. You can use the same one as ${CFG.SISTER.name}, but the two are kept apart: changing one does not change the other.</p>
+    <form data-f="setup">${field('Passphrase', input('pw', '', { type: 'password', required: true, auto: 'new-password', focus: true }), 'At least 10 characters. A few unrelated words work well.')}${field('Type it again', input('pw2', '', { type: 'password', required: true, auto: 'new-password' }))}
+    <fieldset><legend>Your agreement</legend>${check('ok', html`I have read the <a href="privacy.html" target="_blank">privacy notice</a>, I am 18 or older, and I agree to Wellthy storing my encrypted health records in ${CFG.DATA_REGION}.`)}${check('rem', 'Email me when something is due (optional)', false, 'The email only says that you have a reminder. You can change this at any time.')}</fieldset>
+    <p class="err" role="alert" hidden></p><button class="btn block">Continue</button></form>`,
+  recovery: () => html`<span class="step">Step 2 of 3</span><h1>Save your recovery key</h1><p>If you forget your passphrase, this is the only other way in. <b>If you lose both, your records cannot be recovered by anyone, including us.</b></p>
+    <output class="rkey">${A.state.rk}</output><div class="row"><button class="btn ghost" data-a="rkcopy">Copy</button><button class="btn ghost" data-a="rksave">Download</button></div>
+    <form data-f="recovery">${field('Type the last 5 characters to show you have saved it', input('tail', '', { required: true }))}<p class="err" role="alert" hidden></p><button class="btn block">I have saved it</button></form>`,
+  first: () => html`<span class="step">Step 3 of 3</span><h1>Whose record is first?</h1><p>Most people start with their own. You can add family members later.</p><form data-f="first">${personFields({}, 'self')}<p class="err" role="alert" hidden></p><button class="btn block">Start</button></form>
+    ${A.state.invitesIn?.length ? html`<p class="mut">Someone invited you to a record. You can also <button class="lnk" data-a="skipfirst">open the invitation first</button>.</p>` : ''}<p class="mut">Moving from another Wellthy account? <button class="lnk" data-a="import">Import an export file</button></p>`,
+  lock: () => html`<h1>Welcome back</h1><p class="mut">${A.S.me.email}</p>${A.S.offline ? html`<div class="note warn">You are offline. You can open the copy saved on this device.</div>` : ''}
+    <form data-f="unlock">${A.state.useRec ? field('Recovery key', input('rk', '', { required: true, focus: true })) : field('Passphrase', input('pw', '', { type: 'password', required: true, auto: 'current-password', focus: true }))}<p class="err" role="alert" hidden></p><button class="btn block">Unlock</button></form>
+    <div class="row"><button class="lnk" data-a="userec">${A.state.useRec ? 'Use my passphrase' : 'Forgot it? Use my recovery key'}</button><span class="sp"></span><button class="lnk" data-a="signout">Sign out</button></div>`,
+  failed: () => html`<h1>Wellthy could not open</h1><p>${A.state.error}</p><button class="btn block" data-a="retry">Try again</button><button class="btn ghost block" data-a="signout">Sign out</button>`,
+};
+export const personFields = (c, kind) => html`${field('Name', input('name', c.name, { required: true, auto: 'off' }), 'As it is usually printed on their reports')}
+  <div class="two">${field('Date of birth', input('dob', c.dob, { type: 'date', max: today() }))}${field('Sex', select('sex', c.sex, [['', 'Not set'], ['female', 'Female'], ['male', 'Male'], ['other', 'Other']]))}</div>${kind === 'self' ? '' : field('Relation to you', input('relation', c.relation, { list: ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Grandparent', 'Other'] }))}`;
+
+let lastRoute = '';
+function render() {
+  document.documentElement.dataset.theme = A.S.settings.theme || 'auto'; const app = $('#app');
+  if (stage !== 'open') { app.innerHTML = full(STAGES[stage](), stage === 'recovery'); app.querySelector('[autofocus]')?.focus(); return; }
+  if (!A.person()) A.pid = (A.S.people.find(p => p.mine) || A.S.people[0])?.id || null;
+  const { n, p } = A.route(), key = location.hash + A.pid; after.length = 0;
+  A.state.alerts = (A.state.invitesIn?.length || 0) + (A.state.ready?.length || 0) + A.S.people.reduce((t, x) => t + attention(A.S.of(x.id)).filter(i => i.late).length, 0);
+  const y = scrollY; app.innerHTML = frame(!A.pid && !['settings', 'more', 'notifications', 'export', 'security', 'privacy', 'account', 'invites'].includes(n) ? html`<div class="card empty"><h2>No records yet</h2><p>Add yourself or a family member to begin.</p><button class="btn" data-a="addperson">Add a person</button></div>` : screens[n](...p), n);
+  for (const f of after) f(); if (key !== lastRoute) { scrollTo(0, 0); if (lastRoute) $('#main').focus?.({ preventScroll: true }); } else scrollTo(0, y); lastRoute = key;
+  document.title = ($('#main h1')?.textContent || 'Home') + ' · ' + CFG.APP_NAME;
+}
+A.S.onChange = () => { if (stage === 'open') { render(); A.queueReminders(); } };
+const setStage = s => { stage = s; render(); };
+
+async function boot() {
+  setStage('loading');
+  try {
+    const { data } = await sb.auth.getSession(), last = Number(localStorage.getItem('wellthy.used') || 0);
+    if (data.session && last && Date.now() - last > 30 * 864e5) { await sb.auth.signOut({ scope: 'local' }); return setStage('signin'); }    // 30 days unused: sign in again
+    if (!data.session && navigator.onLine) return setStage('signin');
+    localStorage.setItem('wellthy.used', Date.now());
+    A.flags = await api.rpc('get_flags').then(f => { localStorage.setItem('wellthy.flags', JSON.stringify(f)); return f; }).catch(e => { if (!isOffline(e)) throw e; return JSON.parse(localStorage.getItem('wellthy.flags') || '{}'); });
+    await A.S.start().catch(e => { if (!data.session) { setStage('signin'); throw null; } throw e; });
+    if (!A.S.me.account) return setStage(A.S.me.may_join ? 'setup' : 'closed'); setStage('lock');
+  } catch (e) { if (!e) return; console.error(e); A.state.error = isOffline(e) ? 'There is no connection, and this device has no saved copy yet.' : e.message; setStage('failed'); }
+}
+async function opened() {
+  A.state.useRec = false; await A.checkInvites(); booted = true;
+  if (!A.S.people.length && !A.state.skipFirst) return setStage('first'); await A.S.remove([...A.S.recs.values()].filter(r => r.type === 'draft' && r.until < today() && A.can(r.s, r.p))).catch(() => { });
+  if (!location.hash || /error|code=/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/home'); setStage('open'); A.queueReminders(); bump(); A.takeShared?.();
+}
+A.checkInvites = async () => { if (A.S.offline) return; try { const l = await api.rpc('list_invites'); A.state.invitesIn = l.in; A.state.invitesOut = l.out; A.state.ready = l.out.filter(i => i.status !== 'pending'); } catch (e) { console.warn(e.message); } };
+function lock(why) { closeDialog(); A.S.lock(); A.state = {}; $('#print').innerHTML = ''; setStage('lock'); if (why) toast(why); }
+// Locks after a quiet spell, also when the phone was asleep meanwhile
+let used = Date.now(); const bump = () => { used = Date.now(); };
+idle = setInterval(() => { if (A.S.unlocked && stage === 'open' && Date.now() - used > (A.S.settings.lockMin || 10) * 6e4) lock('Locked after a quiet spell'); }, 5000);
+for (const e of ['pointerdown', 'keydown', 'scroll']) addEventListener(e, () => { if (Date.now() - used < (A.S.settings.lockMin || 10) * 6e4) bump(); }, { passive: true });
+const sync = async () => { if (stage !== 'open') return; await A.checkInvites(); await A.S.refresh(); };
+setInterval(() => { if (!document.hidden) sync().catch(() => { }); }, 12e4); document.addEventListener('visibilitychange', () => { if (!document.hidden) sync().catch(() => { }); }); addEventListener('online', () => sync().catch(() => { })); addEventListener('offline', () => { if (stage === 'open') { A.S.offline = true; render(); } });
+
+const FORMS = {
+  async setup(v) { if (v.pw.length < 10) throw new Error('Use at least 10 characters.'); if (v.pw !== v.pw2) throw new Error('The two passphrases are not the same.'); if (!v.ok) throw new Error('Please read the notice and tick the box to continue.'); A.state.rk = await A.S.setup(v.pw, CFG.NOTICE_VERSION, v.rem, Intl.DateTimeFormat().resolvedOptions().timeZone); await A.S.refresh(true); setStage('recovery'); },
+  async recovery(v) { if (v.tail.toUpperCase() !== A.state.rk.slice(-5)) throw new Error('That does not match the last 5 characters.'); A.state.rk = null; await A.S.saveSettings({ rk: today() }).catch(() => { }); await opened(); },
+  async first(v) { if (!v.name) throw new Error('Please enter a name.'); A.pid = await A.S.addPerson(v, 'self', CFG.NOTICE_VERSION); await opened(); },
+  async unlock(v) { try { await A.S.unlock(v.rk ?? v.pw, !!v.rk); } catch (e) { A.S.lock(); if (e.name === 'OperationError') throw new Error(v.rk ? 'That recovery key is not right.' : 'That passphrase is not right.'); throw e; } const rec = !!v.rk; await opened(); if (rec && stage === 'open') { A.go('security'); toast('Choose a new passphrase now'); } },
+};
+Object.assign(actions, {
+  go: v => A.go(v), lock: () => lock(), sync: () => A.run(sync), retry: boot, add: () => A.addSheet(),
+  signin: () => A.run(async () => { const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } }); if (error) throw error; }),
+  // "local" matters: the login is shared, and signing out here must not end the person's other sessions
+  signout: async () => { await sb.auth.signOut({ scope: 'local' }).catch(() => { }); await A.S.wipe(); localStorage.removeItem('wellthy.used'); A.state = {}; setStage('signin'); },
+  userec: () => { A.state.useRec = !A.state.useRec; render(); }, skipfirst: () => { A.state.skipFirst = true; location.hash = '#/invites'; setStage('open'); },
+  rkcopy: () => A.run(() => navigator.clipboard.writeText(A.state.rk), 'Copied'), rksave: () => import('./ui.js').then(u => u.download('wellthy-recovery-key.txt', `Wellthy recovery key\n${A.state.rk}\n\nAccount: ${A.S.me.email}\nKeep this somewhere safe and private, away from your passphrase.\n`, 'text/plain')),
+  resume: () => A.run(async () => { await api.rpc('set_paused', { p: false }); await A.S.start(); render(); }, 'Wellthy is running again'),
+});
+A.lockNow = lock; A.boot = boot; A.setStage = setStage; A.opened = opened;
+
+const fire = (el, ev) => { const f = actions[el.dataset.a || el.dataset.c]; if (f) f(el.dataset.v, el, ev); };
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) { if (b.tagName === 'A') e.preventDefault(); fire(b, e); } });
+document.addEventListener('change', e => { if (e.target.dataset?.c) fire(e.target, e); });
+document.addEventListener('submit', async e => {
+  const f = e.target.closest('[data-f]'); if (!f) return; e.preventDefault(); const { values } = await import('./ui.js'), b = f.querySelector('button:not([type=button])'), err = f.querySelector('.err'); b.disabled = true; err.hidden = true;
+  try { await FORMS[f.dataset.f](values(f)); } catch (x) { console.error(x); err.textContent = isOffline(x) ? 'No connection. Please try again.' : x.message; err.hidden = false; } b.disabled = false;
+});
+addEventListener('hashchange', () => { if (stage === 'open') { closeDialog(); A.state.d = {}; A.state.doc = null; if (!/^#\/report/.test(location.hash)) A.dropReport(); render(); } });
+sb.auth.onAuthStateChange(e => { if (e === 'SIGNED_OUT' && booted && A.S.unlocked && stage === 'open' && navigator.onLine) lock('Please sign in again'); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+boot();
