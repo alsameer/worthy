@@ -5,7 +5,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
 const KEY = 'worthy.flags';
 // Used until the first successful fetch (first run, or offline with no cache).
-export const DEFAULT_FLAGS = { zakat: true, iam: false, insurance: true, logins: true, excel: true, usage_stats: true };
+export const DEFAULT_FLAGS = { zakat: true, iam: false, insurance: true, logins: true, excel: true, usage_stats: true, support: true };
 let cur = { ...DEFAULT_FLAGS };
 try { const c = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const k in c) if (typeof c[k] === 'boolean') cur[k] = c[k]; } catch { /* no cache */ }
 const subs = new Set();
