@@ -19,6 +19,6 @@ grant execute on function public.iam_cron_ok(text) to service_role;
 
 select cron.schedule('iam-tick', '30 3 * * *', $$
   select net.http_post(
-    url := 'https://sauqyibaqphcmkemuzhf.supabase.co/functions/v1/iam-tick',
+    url := 'https://pytergcsbcnfrciiudfz.supabase.co/functions/v1/iam-tick',
     headers := jsonb_build_object('x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'iam_cron_secret')));
 $$);
