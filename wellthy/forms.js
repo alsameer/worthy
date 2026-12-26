@@ -46,27 +46,27 @@ const CLEAN = {
 };
 
 export default function (A) {
-  // Opens the form, checks, saves. Returns the saved entry, or undefined if cancelled.
-  A.edit = async (type, rec = {}) => {
+  // Opens the form, checks, saves. `pre` fills in fields that differ from what is saved. Returns the saved entry, or undefined if cancelled.
+  A.edit = async (type, rec = {}, pre = {}) => {
     const K = KINDS[type], isNew = !rec.rev, p = rec.p || A.pid; if (!A.can(rec.s || K.s, p)) return toast('You can view this record but not change it', true); let saved;
     await dialog({
-      title: (isNew ? 'Add: ' : 'Change: ') + K.title.toLowerCase(), ok: 'Save', body: html`${A.S.people.length > 1 ? html`<p class="for">For <b>${A.person(p).card.name}</b></p>` : ''}${K.body(rec, A)}${sensitiveBox(A, type, rec)}`,
+      title: (isNew ? 'Add: ' : 'Change: ') + K.title.toLowerCase(), ok: 'Save', body: html`${A.S.people.length > 1 ? html`<p class="for">For <b>${A.person(p).card.name}</b></p>` : ''}${K.body({ ...rec, ...pre }, A)}${sensitiveBox(A, type, rec)}`,
       extra: isNew ? '' : html`<button type="button" class="btn ghost bad" data-a="del" data-v="${rec.id}">Delete</button>`,
       submit: async (v, f) => {
         const sens = v._sens, reason = v._reason; delete v._sens; delete v._reason; for (const k of ['date', 'next', 'last']) if (v[k] && !isDate(v[k])) throw new Error('Please check the date.');
-        const s = sens ? 'sensitive' : rec.s && rec.s !== 'sensitive' ? rec.s : K.s; let o = CLEAN[type] ? CLEAN[type](v, rec, A) : { ...rec, ...v }; o = { ...rec, ...o, type, v: 1, p };
+        const s = sens ? 'sensitive' : rec.s && rec.s !== 'sensitive' ? rec.s : K.s; const clean = K.clean || CLEAN[type], more = isNew ? K.more?.(v) || [] : []; let o = clean ? clean({ ...v }, rec, A) : { ...rec, ...v }; o = { ...rec, ...o, type, v: 1, p };
         if (type === 'result') { const w = checkResult(o, A.recs('result', p)); if (w.length && f.dataset.ok !== w.join()) { f.dataset.ok = w.join(); throw new Error(w.join('. ') + '. Press Save again if this is right.'); } }
-        if (isNew) { saved = { ...o, id: uuid(), s, by: A.by(), created: new Date().toISOString() }; await A.S.save(saved); }
+        if (isNew) { saved = { ...o, id: uuid(), s, by: A.by(), created: new Date().toISOString() }; await A.S.save([saved, ...more.map(x => ({ v: 1, ...x, id: uuid(), p, by: A.by(), created: saved.created }))]); }
         else { const e = edited(rec, o, reason, A.by()); if (s !== rec.s) saved = await A.S.move(e, s); else if (e !== rec) { await A.S.save(e); saved = e; } }
         toast('Saved');
       },
     });
-    if (saved && type === 'result') await A.offerDone([saved]); return saved;
+    if (saved && type === 'result') await A.offerDone([saved]); if (saved) await K.saved?.(saved, A); return saved;
   };
   A.on('edit', id => { const r = A.S.recs.get(id); if (r) r.type === 'medicine' ? A.go('medicines/' + id) : A.edit(r.type, r); });
   A.on('new', (v, el) => A.edit(v, el.dataset.name ? { name: el.dataset.name } : {}));
   A.on('readkind', (v, el) => { document.querySelector('#rdval').innerHTML = readFields({ kind: el.value }); });
-  A.on('del', async id => { const r = A.S.recs.get(id); if (r && await ask('Delete this?', `“${KINDS[r.type]?.name(r) || r.brand || r.generic || 'This entry'}” will be erased, with its history. This cannot be undone.`, 'Delete', true)) { await A.run(() => A.S.remove(r), 'Deleted'); if (/^#\/(medicines|report)\//.test(location.hash)) history.back(); } });
+  A.on('del', async id => { const r = A.S.recs.get(id); if (r && await ask('Delete this?', `“${KINDS[r.type]?.name(r) || r.brand || r.generic || 'This entry'}” will be erased, with its history. This cannot be undone.`, 'Delete', true)) { await A.run(() => A.S.remove(r), 'Deleted'); if (/^#\/(medicines|report|dental\/aligner)\//.test(location.hash)) history.back(); } });
   // A saved result that matches a repeat test offers to mark it done (SCH-06)
   A.offerDone = async results => {
     for (const s of A.recs('schedule')) { const m = s.test && !s.off && results.filter(r => r.test === s.test && r.p === s.p).sort((a, b) => a.date < b.date ? 1 : -1)[0]; if (!m || (s.done || []).some(d => d.date === m.date)) continue;
@@ -75,7 +75,7 @@ export default function (A) {
   A.addSheet = () => {
     if (!A.pid) return A.go('home'); const p = A.person(); if (!p.canEdit) return toast('You can view this record but not add to it', true);
     const it = [A.flag('reports') && A.has('labs') && ['report', 'Add a report', 'Read values from a PDF or photo', 'report'], A.has('labs') && ['new:result', 'Test result', 'Type one in', 'test'], A.has('lifestyle') && ['new:reading', 'Home reading', 'Weight, blood pressure, glucose', 'reading'], A.flag('medicines') && A.has('medicines') && ['medicine', 'Medicine', 'With dose and times', 'medicines'],
-      A.has('core') && ['new:condition', 'Condition', '', 'condition'], A.has('core') && ['new:allergy', 'Allergy', '', 'allergy'], A.has('core') && ['new:vaccination', 'Vaccination', '', 'vaccine'], A.has('core') && ['new:event', 'Past event', 'Surgery, hospital stay, family history', 'event'], A.has('labs') && ['new:scan', 'Scan or heart report', 'X-ray, ultrasound, ECG', 'summary'], A.flag('plan') && A.has('core') && ['new:appointment', 'Appointment', '', 'plan'], A.flag('plan') && A.has('labs') && ['new:schedule', 'Repeat test', 'Get reminded', 'bell'], A.has('core') && ['new:note', 'Note', '', 'edit']].filter(Boolean);
+      A.has('core') && ['new:condition', 'Condition', '', 'condition'], A.has('core') && ['new:allergy', 'Allergy', '', 'allergy'], A.has('core') && ['new:dental', 'Dental treatment', 'Filling, cleaning, root canal', 'tooth'], A.has('core') && ['new:vaccination', 'Vaccination', '', 'vaccine'], A.has('core') && ['new:event', 'Past event', 'Surgery, hospital stay, family history', 'event'], A.has('labs') && ['new:scan', 'Scan or heart report', 'X-ray, ultrasound, ECG', 'summary'], A.flag('plan') && A.has('core') && ['new:appointment', 'Appointment', '', 'plan'], A.flag('plan') && A.has('labs') && ['new:schedule', 'Repeat test', 'Get reminded', 'bell'], A.has('core') && ['new:note', 'Note', '', 'edit']].filter(Boolean);
     dialog({ title: `Add for ${p.card.name}`, cancel: null, body: html`<div class="tiles">${it.map(([a, t, s, i]) => html`<button type="button" class="tile" data-a="pick" data-v="${a}">${icon(i)}<span><b>${t}</b><small>${s}</small></span></button>`)}</div>` });
   };
   A.on('pick', v => { document.querySelector('#dlg').close(); const [a, k] = v.split(':'); if (a === 'new') A.edit(k); else if (a === 'report') A.go('report'); else A.editMed({}); });

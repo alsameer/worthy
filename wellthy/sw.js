@@ -1,6 +1,6 @@
 // Keeps the app's own files for offline use. Newest first: the network wins when there is one. Records are never stored here.
-const C = 'wellthy-v1', SHARED = 'wellthy-shared';
-const F = ['app.html', 'styles.css', 'app.js', 'config.js', 'store.js', 'crypto.js', 'ui.js', 'health.js', 'catalog.js', 'chart.js', 'extract.js', 'forms.js', 'home-ui.js', 'records-ui.js', 'meds-ui.js', 'plan-ui.js', 'report-ui.js', 'share-ui.js', 'export-ui.js', 'settings-ui.js',
+const C = 'wellthy-v2', SHARED = 'wellthy-shared';
+const F = ['app.html', 'styles.css', 'app.js', 'config.js', 'store.js', 'crypto.js', 'ui.js', 'health.js', 'catalog.js', 'chart.js', 'extract.js', 'forms.js', 'dental.js', 'teeth.js', 'dental-ui.js', 'home-ui.js', 'records-ui.js', 'meds-ui.js', 'plan-ui.js', 'report-ui.js', 'share-ui.js', 'export-ui.js', 'settings-ui.js',
   'vendor/supabase.js', 'vendor/qrcode.mjs', 'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs', 'fonts/inter.woff2', 'fonts/poppins-600.woff2', 'fonts/poppins-700.woff2', 'brand/logo.png', 'brand/logo-reverse.png', 'brand/logo-word.png', 'brand/logo-reverse-word.png', 'brand/icon-192.png', 'privacy.html', 'landing.css', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('wellthy-') && x !== C && x !== SHARED).map(x => caches.delete(x)))).then(() => self.clients.claim())));

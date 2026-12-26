@@ -4,7 +4,7 @@ import { createStore, browserCache } from './store.js';
 import { html, $, icon, logo, toast, dialog, closeDialog, field, input, select, check, plural } from './ui.js';
 import { attention, isDate, age, today, reminderDates } from './health.js';
 import home from './home-ui.js'; import records from './records-ui.js'; import meds from './meds-ui.js'; import plan from './plan-ui.js';
-import report from './report-ui.js'; import share from './share-ui.js'; import output from './export-ui.js'; import settings from './settings-ui.js'; import forms from './forms.js';
+import report from './report-ui.js'; import share from './share-ui.js'; import output from './export-ui.js'; import settings from './settings-ui.js'; import forms from './forms.js'; import dental from './dental-ui.js';
 
 const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { db: { schema: CFG.SCHEMA }, auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true } });
 const isOffline = e => !navigator.onLine || /failed to fetch|networkerror|load failed|network request/i.test(e?.message || '');
@@ -31,18 +31,18 @@ export const A = {
   // The server gets a list of dates and nothing about what they are for
   queueReminders() { clearTimeout(remindT); if (A.S.offline || !A.S.me.account.prefs.reminders) return; remindT = setTimeout(() => A.run(() => api.rpc('set_reminders', { p_dates: [...new Set(A.S.people.filter(p => p.canEdit).flatMap(p => reminderDates(A.S.of(p.id), A.S.settings.lead ?? 3)))].sort() })), 1500); },
 };
-for (const m of [forms, home, records, meds, plan, report, share, output, settings]) m(A);
+for (const m of [forms, home, records, dental, meds, plan, report, share, output, settings]) m(A);
 
 // ---------------------------------------------------------------- frame
-const NAV = () => [['home', 'Home'], ['records', 'Records'], ['add', 'Add'], ...(A.flag('medicines') ? [['medicines', 'Medicines']] : []), ...(A.flag('plan') ? [['plan', 'Plan']] : []), ['more', 'More']];
-const TAB = { home: 'home', family: 'home', notifications: 'home', records: 'records', test: 'records', report: 'records', saved: 'records', medicines: 'medicines', plan: 'plan' };
+const NAV = () => [['home', 'Home'], ['records', 'Records'], ['add', 'Add'], ['dental', 'Dental'], ...(A.flag('medicines') ? [['medicines', 'Medicines']] : []), ...(A.flag('plan') ? [['plan', 'Plan']] : []), ['more', 'More']];
+const TAB = { home: 'home', family: 'home', notifications: 'home', records: 'records', test: 'records', report: 'records', saved: 'records', medicines: 'medicines', plan: 'plan', dental: 'dental' };
 const initial = n => (n || '?').trim()[0]?.toUpperCase() || '?';
 export const avatar = p => html`<span class="av c${A.S.people.indexOf(p) % 5}" aria-hidden="true">${initial(p.card.name)}</span>`;
 function frame(body, n) {
   const p = A.person(), cur = TAB[n] || 'more', alerts = A.state.alerts || 0;
   const sub = p && [p.card.relation, isDate(p.card.dob) && plural(age(p.card.dob), 'year'), !p.mine && `shared by ${p.owner_email}`].filter(Boolean).join(' · ');
   return html`<div class="shell"><nav class="nav" aria-label="Main"><div class="brand">${logo()}<small>${CFG.TAGLINE}</small></div>
-    ${NAV().map(([k, l]) => html`<button data-a="${k === 'add' ? 'add' : 'go'}" data-v="${k}" class="${k === 'add' ? 'add' : cur === k ? 'on' : ''}" ${cur === k ? html`aria-current="page"` : ''}>${icon(k === 'more' ? 'more' : k)}<span>${l}</span></button>`)}
+    ${NAV().map(([k, l]) => html`<button data-a="${k === 'add' ? 'add' : 'go'}" data-v="${k}" class="${k === 'add' ? 'add' : cur === k ? 'on' : ''}${k === 'dental' ? ' wide' : ''}" ${cur === k ? html`aria-current="page"` : ''}>${icon(k === 'dental' ? 'tooth' : k)}<span>${l}</span></button>`)}
     <span class="sp"></span><button data-a="lock">${icon('lock')}<span>Lock</span></button></nav>
     <main class="main" id="main" tabindex="-1"><header class="who">${p ? html`<button class="person" data-a="people" aria-haspopup="dialog">${avatar(p)}<span class="sp"><b>${p.card.name}</b><small>${sub || (p.mine ? 'Your record' : '')}</small></span>${icon('down', 18)}</button>` : html`<span class="sp"></span>`}
       <button class="ib bell" data-a="go" data-v="notifications" aria-label="Notifications${alerts ? `, ${alerts} new` : ''}">${icon('bell')}${alerts ? html`<i>${alerts > 9 ? '9+' : alerts}</i>` : ''}</button></header>
