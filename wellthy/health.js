@@ -121,6 +121,10 @@ export function dueDate(sc, results = []) {
   return last ? addEvery(last, sc.every, sc.unit) : sc.next || null;
 }
 
+// --- aligners: when the set in use is due to be changed (the rest is in dental.js) ---
+export const alignerTrays = a => (a.log || []).map((x, i) => ({ ...x, i })).filter(x => x.what === 'tray').sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : x.i - y.i);
+export const alignerNext = a => { const last = alignerTrays(a).at(-1); return a.status === 'Active' && last && a.days ? addDays(last.date, a.days) : null; };
+
 // --- what needs attention, most urgent first ---
 export function attention(recs, on = today()) {
   const by = t => recs.filter(r => r.type === t), out = [], results = by('result');
@@ -128,6 +132,7 @@ export function attention(recs, on = today()) {
   for (const s of by('schedule')) { const d = dueDate(s, results); if (d && !s.off && daysBetween(on, d) <= 14) out.push({ k: 'schedule', id: s.id, date: d, rank: d < on ? 1 : 2, late: d < on, title: s.name, sub: `Test ${d < on ? 'was due' : 'due'} ${when(d, on)}` }); }
   for (const a of by('appointment')) if (a.date >= on && daysBetween(on, a.date) <= 14) out.push({ k: 'appointment', id: a.id, date: a.date, rank: 2, title: a.who || 'Appointment', sub: `Appointment ${when(a.date, on)}${a.time ? ' at ' + a.time : ''}` });
   for (const v of by('vaccination')) if (isDate(v.next) && !by('vaccination').some(x => x.id !== v.id && x.name === v.name && x.date > v.date) && daysBetween(on, v.next) <= 30) out.push({ k: 'vaccination', id: v.id, date: v.next, rank: v.next < on ? 1 : 2, late: v.next < on, title: v.name, sub: `Next dose ${v.next < on ? 'was due' : 'due'} ${when(v.next, on)}` });
+  for (const a of by('aligner')) { const d = alignerNext(a), n = alignerTrays(a).at(-1)?.n; if (d && daysBetween(on, d) <= 3) out.push({ k: 'aligner', id: a.id, date: d, rank: d < on ? 1 : 2, late: d < on, title: n < a.total ? `Change to aligner ${n + 1}` : 'Last aligner is complete', sub: `${n < a.total ? '' : 'Ask your dentist what comes next. '}${d < on ? 'Was due' : 'Due'} ${when(d, on)}` }); }
   for (const m of by('medicine')) if (isCurrent(m, on)) {
     const r = runsOut(m), n = [m.brand || m.generic, m.strength].filter(Boolean).join(' ');
     if (r && daysBetween(on, r) <= 7 && (!m.end || r < m.end)) out.push({ k: 'medicine', id: m.id, date: r, rank: r <= on ? 1 : 2, late: r <= on, title: n, sub: r <= on ? 'May have run out. Update when you buy more' : `Runs out ${when(r, on)}` });
@@ -141,7 +146,7 @@ export function reminderDates(recs, lead = 3, on = today()) {
   const results = recs.filter(r => r.type === 'result'), d = [];
   for (const r of recs) {
     if (r.type === 'schedule' && !r.off) d.push(dueDate(r, results)); if (r.type === 'appointment') d.push(r.date);
-    if (r.type === 'vaccination') d.push(r.next); if (r.type === 'medicine' && isCurrent(r, on)) d.push(runsOut(r));
+    if (r.type === 'vaccination') d.push(r.next); if (r.type === 'aligner') d.push(alignerNext(r)); if (r.type === 'medicine' && isCurrent(r, on)) d.push(runsOut(r));
   }
   return [...new Set(d.filter(isDate).flatMap(x => { const e = addDays(x, -lead); return [e >= on ? e : x]; }).filter(x => x >= on))].sort().slice(0, 500);
 }

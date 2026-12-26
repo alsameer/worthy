@@ -6,7 +6,7 @@ import { chartBox, drawChart } from './chart.js';
 import { KINDS, READ } from './forms.js';
 import { tellBox } from './report-ui.js';
 
-const TABS = [['results', 'Results', 'labs'], ['history', 'History', 'core'], ['allergies', 'Allergies', 'core'], ['vaccinations', 'Vaccinations', 'core'], ['readings', 'Home readings', 'lifestyle'], ['reports', 'Reports', 'labs'], ['notes', 'Notes', 'core']];
+const TABS = [['results', 'Results', 'labs'], ['history', 'History', 'core'], ['allergies', 'Allergies', 'core'], ['dental', 'Dental', 'core'], ['vaccinations', 'Vaccinations', 'core'], ['readings', 'Home readings', 'lifestyle'], ['reports', 'Reports', 'labs'], ['notes', 'Notes', 'core']];
 const lock = r => r.s === 'sensitive' ? html`<span class="chip lockc">${icon('lock', 12)} Sensitive</span>` : '';
 const row = (r, A, sub, right) => html`<li><button class="rowb" data-a="${A.can(r.s) ? 'edit' : 'noop'}" data-v="${r.id}"><span class="sp"><b>${KINDS[r.type].name(r)}</b><small>${sub}</small></span>${lock(r)}${right || ''}${A.can(r.s) ? icon('next', 18) : ''}</button></li>`;
 const empty = (A, text, kind, label) => html`<section class="card empty"><p>${text}</p>${A.can() ? html`<button class="btn" data-a="new" data-v="${kind}">${icon('add')} ${label}</button>` : ''}</section>`;
@@ -47,6 +47,7 @@ export default function (A) {
       return html`${A.can('labs') ? html`<div class="row wrap">${A.flag('reports') ? html`<button class="btn" data-a="go" data-v="report">${icon('report')} Add a report</button>` : ''}<button class="btn ghost" data-a="new" data-v="scan">Scan or heart report</button></div>` : ''}${d.length ? html`<section class="card"><h2>Still being reviewed</h2><ul class="list">${d.map(r => html`<li><button class="rowb" data-a="go" data-v="report/${r.id}"><span class="sp"><b>${r.lab || 'Report'}</b><small>${plural(r.items.length, 'value')} · kept until ${nice(r.until)}</small></span>${icon('next', 18)}</button></li>`)}</ul></section>` : ''}
         ${l.length ? html`<section class="card"><ul class="list">${l.map(r => r.type === 'scan' ? row(r, A, [nice(r.date), r.lab].filter(Boolean).join(' · ')) : html`<li><button class="rowb" data-a="go" data-v="saved/${r.id}"><span class="sp"><b>${r.lab || 'Lab report'}</b><small>${nice(r.date)} · ${plural(A.recs('result').filter(x => x.report === r.id).length, 'value')}</small></span>${icon('next', 18)}</button></li>`)}</ul></section>` : html`<section class="card empty"><p>Reports you review are listed here with their values. Wellthy does not keep the file, so keep your own copy.</p></section>`}`;
     },
+    dental: () => A.dentalHome(),
     notes() { const l = A.recs('note').sort(newer); return l.length ? html`${A.can('core') ? html`<button class="btn" data-a="new" data-v="note">${icon('add')} Note</button>` : ''}<section class="card"><ul class="list">${l.map(r => row(r, A, (r.text || '').slice(0, 120)))}</ul></section>` : empty(A, 'Write down anything worth remembering, such as symptoms or advice.', 'note', 'Add a note'); },
   };
   A.on('q', (v, el) => { A.state.q = el.value; A.render(); });
