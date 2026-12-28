@@ -4,7 +4,7 @@ import { createStore, browserCache } from './store.js';
 import { html, $, icon, logo, toast, dialog, closeDialog, download, field, input, select, check, plural } from './ui.js';
 import { keyNote, noteText, findKey, copyText, printNote } from './recovery.js';
 import { attention, isDate, age, today, nice, reminderDates } from './health.js';
-import home from './home-ui.js'; import records from './records-ui.js'; import meds from './meds-ui.js'; import plan from './plan-ui.js';
+import home from './home-ui.js'; import records from './records-ui.js'; import meds from './meds-ui.js'; import rx from './rx-ui.js'; import plan from './plan-ui.js';
 import report from './report-ui.js'; import share from './share-ui.js'; import output from './export-ui.js'; import settings from './settings-ui.js'; import forms from './forms.js'; import dental from './dental-ui.js';
 
 const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { db: { schema: CFG.SCHEMA }, auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true } });
@@ -32,11 +32,11 @@ export const A = {
   // The server gets a list of dates and nothing about what they are for
   queueReminders() { clearTimeout(remindT); if (A.S.offline || !A.S.me.account.prefs.reminders) return; remindT = setTimeout(() => A.run(() => api.rpc('set_reminders', { p_dates: [...new Set(A.S.people.filter(p => p.canEdit).flatMap(p => reminderDates(A.S.of(p.id), A.S.settings.lead ?? 3)))].sort() })), 1500); },
 };
-for (const m of [forms, home, records, dental, meds, plan, report, share, output, settings]) m(A);
+for (const m of [forms, home, records, dental, meds, rx, plan, report, share, output, settings]) m(A);
 
 // ---------------------------------------------------------------- frame
 const NAV = () => [['home', 'Home'], ['records', 'Records'], ['add', 'Add'], ['dental', 'Dental'], ...(A.flag('medicines') ? [['medicines', 'Medicines']] : []), ...(A.flag('plan') ? [['plan', 'Plan']] : []), ['more', 'More']];
-const TAB = { home: 'home', family: 'home', notifications: 'home', records: 'records', test: 'records', report: 'records', saved: 'records', medicines: 'medicines', plan: 'plan', dental: 'dental' };
+const TAB = { home: 'home', family: 'home', notifications: 'home', records: 'records', test: 'records', report: 'records', saved: 'records', medicines: 'medicines', prescription: 'medicines', plan: 'plan', dental: 'dental' };
 const initial = n => (n || '?').trim()[0]?.toUpperCase() || '?';
 export const avatar = p => html`<span class="av c${A.S.people.indexOf(p) % 5}" aria-hidden="true">${initial(p.card.name)}</span>`;
 function frame(body, n) {
@@ -156,7 +156,7 @@ document.addEventListener('submit', async e => {
   const f = e.target.closest('[data-f]'); if (!f) return; e.preventDefault(); const { values } = await import('./ui.js'), b = f.querySelector('button:not([type=button])'), err = f.querySelector('.err'); b.disabled = true; err.hidden = true;
   try { await FORMS[f.dataset.f](values(f)); } catch (x) { console.error(x); err.textContent = isOffline(x) ? 'No connection. Please try again.' : x.message; err.hidden = false; } b.disabled = false;
 });
-addEventListener('hashchange', () => { if (stage === 'open') { closeDialog(); A.state.d = {}; A.state.doc = null; if (!/^#\/report/.test(location.hash)) A.dropReport(); render(); } });
+addEventListener('hashchange', () => { if (stage === 'open') { closeDialog(); A.state.d = {}; A.state.doc = null; if (!/^#\/report/.test(location.hash)) A.dropReport(); if (!/^#\/prescription/.test(location.hash)) A.dropRx(); render(); } });
 sb.auth.onAuthStateChange(e => { if (e === 'SIGNED_OUT' && booted && A.S.unlocked && stage === 'open' && navigator.onLine) lock('Please sign in again'); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
 boot();

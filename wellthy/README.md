@@ -8,7 +8,8 @@ Run it: `python3 -m http.server 8000` in this folder, then open http://localhost
 |---|---|
 | `config.js` | The only place that names addresses, the database and the app |
 | `app.js`, `ui.js`, `forms.js`, `*-ui.js`, `chart.js`, `teeth.js` | Screens |
-| `health.js`, `dental.js`, `catalog.js`, `extract.js` | Rules with no screen: dates, units, trends, reading a report's text, removing personal details |
+| `health.js`, `dental.js`, `catalog.js`, `extract.js`, `prescribe.js` | Rules with no screen: dates, units, trends, reading the text of a report or prescription, removing personal details |
+| `ocr.js`, `vendor/tesseract/` | Reads the words in a photo or scan on the device. Loaded only when needed. English print only, not handwriting |
 | `crypto.js`, `store.js` | Keys and encryption; loading, saving, sharing, the offline copy |
 | `supabase/` | Database schema, server functions, schedule |
 | `admin.html`, `admin.js` | Totals and switches at /admin |
