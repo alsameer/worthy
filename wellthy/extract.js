@@ -2,14 +2,21 @@
 import { matchTest, KNOWN_UNITS, normUnit, TEST, toMain, unitLabel } from './catalog.js';
 import { parseRange, parseValue, isDate } from './health.js';
 
-// pdf.js text items -> lines, with a tab where the page had a column gap
-export function itemsToLines(items) {
+// pdf.js text items -> lines, with a tab where the page had a column gap, and where each line sits on the page
+export function pageLines(items) {
   const rows = [];
   for (const it of items) {
     if (!it.str?.trim()) continue; const x = it.transform[4], y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 10;
     let row = rows.find(r => Math.abs(r.y - y) < Math.min(h, r.h) * 0.45); if (!row) rows.push(row = { y, h, c: [] }); row.c.push({ x, w: it.width, s: it.str, h });
   }
-  return rows.sort((a, b) => b.y - a.y).map(r => { let out = '', end = null; for (const c of r.c.sort((a, b) => a.x - b.x)) { const gap = end == null ? 0 : c.x - end; out += (end == null ? '' : gap > c.h * 0.9 ? '\t' : gap > c.h * 0.12 ? ' ' : '') + c.s; end = c.x + c.w; } return out.replace(/ *\t */g, '\t').trim(); });
+  return rows.sort((a, b) => b.y - a.y).map(r => { let out = '', end = null; for (const c of r.c.sort((a, b) => a.x - b.x)) { const gap = end == null ? 0 : c.x - end; out += (end == null ? '' : gap > c.h * 0.9 ? '\t' : gap > c.h * 0.12 ? ' ' : '') + c.s; end = c.x + c.w; } return { text: out.replace(/ *\t */g, '\t').trim(), y: r.y, h: r.h }; });
+}
+export const itemsToLines = items => pageLines(items).map(l => l.text);
+export const shownLine = l => l.replace(/ {3,}/g, '\t').trim().replace(/\t/g, '   ');      // a line as it is kept with a value
+// The page a value was printed on: the page with its exact line, else the first with its name and value on one line. 0 when not found.
+export function findPage(pages, item) {
+  const lines = pages.map(p => p.split('\n').map(shownLine)), has = f => lines.findIndex(l => l.some(f)) + 1, low = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(), n = low(item.name), v = low(item.value);
+  return (item.line && has(l => l === item.line)) || (n && v && has(l => { const x = low(l), i = x.indexOf(n); return i >= 0 && x.slice(i + n.length).split(' ').includes(v); })) || 0;
 }
 const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
 export function findDate(s) {
@@ -47,13 +54,16 @@ function parseLine(line) {
   return value ? { name, value, unit, flag, rangeText: range } : null;
 }
 
+// The date for the label in `line`, when the date is printed below it instead of beside it
+const dateBelow = (line, next, label) => { const a = line.split('\t'), b = String(next || '').split('\t'), i = a.findIndex(c => label.test(c)); return a.length === b.length ? findDate(b[i]) : b.length === 1 && b[0].length < 30 ? findDate(b[0]) : ''; };
+// Takes the text of each page, or one text
 export function readReport(text) {
-  const lines = String(text).split(/\r?\n/).map(l => l.replace(/ {3,}/g, '\t').trim()).filter(Boolean), out = { patient: '', lab: '', date: '', items: [] }, seen = new Set(); let best = 0;
-  for (const l of lines) {
+  const lines = [].concat(text).flatMap((p, i) => String(p).split(/\r?\n/).map(l => ({ l: l.replace(/ {3,}/g, '\t').trim(), page: i + 1 }))).filter(x => x.l), out = { patient: '', lab: '', date: '', items: [] }, seen = new Set(); let best = 0;
+  for (const [n, { l, page }] of lines.entries()) {
     if (!out.patient) { const m = l.match(NAME); if (m) out.patient = m[1].replace(/\b(age|sex|gender|dob|uhid|ref|reg|sample)\b.*$/i, '').trim(); }
     if (!out.lab && /\b(diagnostics?|laborator(?:y|ies)|labs?|patholog(?:y|ies)|path ?labs|hospitals?|healthcare|clinic)\b/i.test(l) && l.length < 80 && !/:/.test(l)) out.lab = l.split('\t')[0];
     const w = /collect|sample\s*(?:date|drawn|taken)/i.test(l) ? 3 : /report(?:ed)?\s*(?:on|date|time)|date/i.test(l) && !/birth|dob|print/i.test(l) ? 2 : 0;
-    if (w > best) { const m = l.match(/(?:collect|sample|report|date)[^]*$/i), d = findDate(m ? m[0] : l); if (d) { out.date = d; best = w; } }
+    if (w > best) { const m = l.match(/(?:collect|sample|report|date)[^]*$/i), d = findDate(m ? m[0] : l) || dateBelow(l, lines[n + 1]?.l, w === 3 ? /collect|sample/i : /report|date/i); if (d) { out.date = d; best = w; } }
     const p = parseLine(l); if (!p) continue;
     const test = matchTest(p.name); if (!test && !(p.unit && p.rangeText) && !QUAL.test(p.value)) continue;
     if (!test && QUAL.test(p.value) && p.name.split(' ').length > 6) continue;
@@ -61,7 +71,7 @@ export function readReport(text) {
     const t = TEST[test], v = parseValue(p.value), m = t && v.num != null ? toMain(test, v.num, p.unit) : null;
     // Sure only when the name, unit and range all make sense together
     const sure = !!(t && v.num != null && m != null && m >= t.lo && m <= t.hi && p.rangeText);
-    out.items.push({ ...p, unit: KNOWN_UNITS.has(normUnit(p.unit)) ? unitLabel(p.unit) || p.unit : p.unit, test: test || '', ...parseRange(p.rangeText), conf: sure ? 'high' : 'low', line: l.replace(/\t/g, '   ') });
+    out.items.push({ ...p, unit: KNOWN_UNITS.has(normUnit(p.unit)) ? unitLabel(p.unit) || p.unit : p.unit, test: test || '', ...parseRange(p.rangeText), conf: sure ? 'high' : 'low', line: shownLine(l), page });
   }
   return out;
 }

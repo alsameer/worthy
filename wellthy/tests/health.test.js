@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as H from '../health.js';
 import { TESTS, matchTest, toMain, normUnit } from '../catalog.js';
-import { readReport, redact, findDate, itemsToLines } from '../extract.js';
+import { readReport, redact, findDate, itemsToLines, findPage } from '../extract.js';
 
 const R = (o, id = Math.random() + '') => ({ id, ...H.makeResult(o) });
 
@@ -102,4 +102,12 @@ test('dates are read day first', () => { assert.equal(findDate('05-Jan-2026'), '
 test('page items become lines with columns', () => {
   const it = (s, x, y, w) => ({ str: s, width: w, transform: [10, 0, 0, 10, x, y] });
   assert.deepEqual(itemsToLines([it('7.2', 200, 500.5, 15), it('Hb', 50, 500, 12), it('A1c', 62, 500, 15), it('Next', 50, 480, 20)]), ['HbA1c\t7.2', 'Next']);
+});
+test('each value remembers its page, and a page can be found again for an older draft', () => {
+  const pages = ['Sunrise Labs\nHbA1c\t7.2\t%\t4.0 - 5.6', 'TSH\t2.1\tuIU/mL\t0.4 - 4.2\nHemoglobin\t13.5\tg/dL\t13.0 - 17.0'], r = readReport(pages); assert.deepEqual(r.items.map(i => [i.test, i.page]), [['hba1c', 1], ['tsh', 2], ['hb', 2]]);
+  for (const i of r.items) assert.equal(findPage(pages, { ...i, page: undefined }), i.page);
+  assert.equal(findPage(pages, { name: 'Hemoglobin', value: '13.5' }), 2); assert.equal(findPage(pages, { name: 'Hemoglobin', value: '3.5' }), 0); assert.equal(findPage([], { name: 'x', value: '1' }), 0);
+});
+test('a date printed under its label is found', () => {
+  assert.equal(readReport('Registered On\tCollected On\tReported On\n01/11/2026\t02/11/2026\t03/11/2026').date, '2026-11-02'); assert.equal(readReport('Sample collected on\n02-Nov-2026 08:30 AM').date, '2026-11-02'); assert.equal(readReport('Report status\nDate of birth 02/11/1980').date, '');
 });
