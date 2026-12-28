@@ -2,13 +2,15 @@
 //   passphrase or recovery key -> PBKDF2 (600k) -> unlocks the master key -> unlocks the account's private key
 //   section key (one per person, per section, per version) -> encrypts records with AES-256-GCM
 //   section keys are locked to an account's public key, which is how a record is shared without the server seeing a key
+import { findKey } from './recovery.js';
 const ITER = 600000, te = new TextEncoder(), td = new TextDecoder(), S = globalThis.crypto.subtle;
 const GCM = 'AES-GCM', CURVE = { name: 'ECDH', namedCurve: 'P-256' };
 export const b64 = b => { let s = ''; for (const x of new Uint8Array(b)) s += String.fromCharCode(x); return btoa(s); };
 export const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const rnd = n => globalThis.crypto.getRandomValues(new Uint8Array(n));
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const cleanRecovery = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+// The whole saved note can be pasted, not only the key
+export const cleanRecovery = s => (findKey(s, 5) || s).toUpperCase().replace(/[^A-Z0-9]/g, '');
 const newRecovery = () => Array.from(rnd(25), x => ALPHA[x % 32]).join('').match(/.{5}/g).join('-');
 
 async function kek(secret, salt, iter) {

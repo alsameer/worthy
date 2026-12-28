@@ -2,7 +2,7 @@
 import { html, icon, dialog, field, input, checks, check, ask, toast, raw } from './ui.js';
 import { nice, today, iso } from './health.js';
 
-export const SECT = { core: ['Health history', 'Conditions, past events, allergies, vaccinations, appointments and notes'], labs: ['Test results', 'Results, trends, repeat tests and reports'], medicines: ['Medicines', 'Medicines and dose history'], lifestyle: ['Home readings', 'Weight, blood pressure, glucose and others'], sensitive: ['Sensitive section', 'Things you chose to keep apart'] };
+export const SECT = { core: ['Health history', 'Conditions, past events, allergies, vaccinations, dental, appointments and notes'], labs: ['Test results', 'Results, trends, repeat tests and reports'], medicines: ['Medicines', 'Medicines and dose history'], lifestyle: ['Home readings', 'Weight, blood pressure, glucose and others'], sensitive: ['Sensitive section', 'Things you chose to keep apart'] };
 const names = l => l.map(s => SECT[s][0]).join(', '), dayOf = t => nice(iso(new Date(t)));
 const ROLE = { owner: 'Owner', manager: 'Can view and change', viewer: 'Can view only' };
 const ACT = { created: 'Record created', invited: 'Invitation sent', granted: 'Access given to', removed: 'Access removed from', ended: 'Access ended for', left: 'Left the record', opened: 'Opened the record', exported: 'Exported data', summary: 'Made a printed summary', ai: 'Used AI' };
