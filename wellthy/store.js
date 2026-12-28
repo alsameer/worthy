@@ -33,8 +33,9 @@ export function createStore(api, cache = null) {
     lock() { keys = null; sk = new Map(); raw = new Map(); seq = 0; access = ''; S.people = []; S.recs = new Map(); S.settings = {}; S.conflicts = []; },
     async wipe() { S.lock(); S.me = null; await cache?.clear(); },
 
-    async changePassphrase(pass) { await S.saveKeyBlob(await C.changePassphrase(S.me.account.key_blob, keys, pass)); },
-    async newRecovery() { const r = await C.changeRecovery(S.me.account.key_blob, keys); await S.saveKeyBlob(r.keyBlob); return r.recovery; },
+    // start() first: another device may have changed the passphrase or the recovery key since this one unlocked
+    async changePassphrase(pass) { S.online(); await S.start(); await S.saveKeyBlob(await C.changePassphrase(S.me.account.key_blob, keys, pass)); },
+    async newRecovery() { S.online(); await S.start(); const r = await C.changeRecovery(S.me.account.key_blob, keys); await S.saveKeyBlob(r.keyBlob); return r.recovery; },
     async saveKeyBlob(b) { S.online(); await api.rpc('set_key_blob', { p_key_blob: b }); S.me.account.key_blob = b; await cache?.put('me', S.me); },
     async saveSettings(patch) { S.settings = { ...S.settings, ...patch }; if (S.offline) return; const b = await C.seal(keys.master, S.settings, 'settings'); await api.rpc('set_settings', { p_blob: b }); S.me.account.settings_blob = b; await cache?.put('me', S.me); },
     online() { if (S.offline) throw new Error('You are offline. You can read your records, but changes need a connection.'); },

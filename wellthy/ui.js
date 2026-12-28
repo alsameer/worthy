@@ -16,11 +16,13 @@ const P = {
   share: '<circle cx="6" cy="12" r="2.500"/><circle cx="18" cy="6" r="2.500"/><circle cx="18" cy="18" r="2.500"/><path d="M8.200 10.900l7.600-3.800M8.200 13.100l7.600 3.800"/>', card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 9v6M5 12h6M14 10h4M14 14h4"/>', summary: '<path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h3"/>', out: '<path d="M12 4v11M8 11l4 4 4-4M5 20h14"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M18.400 5.600l-2.200 2.200M7.800 16.200l-2.200 2.200"/>', up: '<path d="M12 19V6M6 11l6-6 6 6"/>', dn: '<path d="M12 5v13M6 13l6 6 6-6"/>', spark: '<path d="M12 3l2 6 6 3-6 3-2 6-2-6-6-3 6-3z"/>', edit: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', eye: '<path d="M2.500 12S6 6 12 6s9.500 6 9.500 6-3.500 6-9.500 6-9.500-6-9.500-6z"/><circle cx="12" cy="12" r="2.500"/>',
 };
 export const icon = (k, n = 22) => new Html(`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[k]}</svg>`);
-export const logo = (word = true) => new Html(`<span class="logo"><img class="std" src="brand/logo${word ? '-word' : ''}.png" alt="Wellthy"><img class="rev" src="brand/logo-reverse${word ? '-word' : ''}.png" alt="Wellthy"></span>`);
+// logo() is the full wordmark, logo('mark') the "e" alone for small spaces, as in Worthy
+export const logo = (kind = 'word') => new Html(kind === 'mark' ? '<span class="logo mark"><img class="std" src="brand/logo-mark.png" alt=""><img class="rev" src="brand/logo-mark-reverse.png" alt=""></span>' : '<span class="logo lw"><img class="std" src="brand/logo-word.png" alt="Wellthy"><img class="rev" src="brand/logo-reverse-word.png" alt="Wellthy"></span>');
 export const flagChip = f => f === 'H' ? html`<span class="chip hi">${icon('up', 13)} High</span>` : f === 'L' ? html`<span class="chip hi">${icon('dn', 13)} Low</span>` : '';
 
 let toastT;
-export function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = 'show' + (bad ? ' bad' : ''); clearTimeout(toastT); toastT = setTimeout(() => t.className = '', bad ? 7000 : 3500); }
+// A popover, so that it also shows above an open dialog
+export function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; if (t.showPopover) { t.popover = 'manual'; t.hidePopover(); t.showPopover(); } t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => { t.classList.remove('show'); t.hidePopover?.(); }, bad ? 7000 : 2200); }
 
 let finish = null;
 // One dialog at a time. submit(values, form) may throw: the message is shown in the dialog and nothing is lost.

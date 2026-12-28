@@ -85,7 +85,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--g);outline
 .bar{height:6px;border-radius:3px;background:#2a5a49;margin-top:6px}.bar i{display:block;height:100%;border-radius:3px}
 .rk{font:600 20px monospace;letter-spacing:1px;background:#fff!important;color:var(--dg);padding:14px;border-radius:10px;text-align:center;margin:14px 0}
 .err{color:#FCA5A5;font-size:13px;margin-top:8px;min-height:18px}.sheet .err{color:var(--brt)}
-#toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top));background:var(--dg);color:#fff;padding:10px 16px;border-radius:10px;z-index:90;display:none;max-width:90vw}
+#toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top));background:var(--dg);color:#fff;padding:10px 16px;border-radius:10px;z-index:90;display:none;width:max-content;max-width:90vw}
 table{width:100%;border-collapse:collapse}td,th{padding:8px 4px;border-top:1px solid var(--line2);text-align:right;font-size:14px}th{font-size:12px;color:var(--mut);border:0}td:first-child,th:first-child{text-align:left}
 .legend{display:flex;flex-direction:column;gap:6px;font-size:13px}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
 .sum{background:var(--dg);color:#fff;border-radius:12px;padding:10px 14px;display:flex;justify-content:space-between;font-size:13px;margin-bottom:10px}
@@ -230,3 +230,14 @@ button.av{border:0;cursor:pointer}button.av:hover{background:#2a7059}
 .zfig>div{display:flex;flex-direction:column}.zfig small{font-size:11px}.zfig b{font-size:16px}
 .zbf{margin-top:8px;align-items:center;gap:8px;font-size:12px}.zbf .btn{min-height:32px;padding:4px 12px;font-size:13px}
 .zint{margin-top:14px}
+
+/* sign-in, setup and unlock: the same in Wellthy (wellthy/styles.css). Change both together. */
+.full>div>.logo{display:block}.full .step{display:block}
+.full .btn.ghost{background:none;color:#fff;border-color:#3D7560}.full input:focus{outline-color:var(--lgold)}
+.full .mut b{color:#fff}.full .rk{margin:14px 0 10px;overflow-wrap:anywhere;user-select:all}
+.rkacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.rkacts .btn{padding-inline:6px}.full .rkacts .btn{font-size:15px;font-weight:600}.rkacts+.mut{margin:10px 0 0}.sheet .rk{border:1px dashed var(--field);user-select:all}
+.tickl{display:flex;gap:10px;align-items:center;min-height:44px;margin-top:10px}.full .tickl{font-size:14px}.full .tickl input{width:20px;height:20px;min-height:0;margin:0;flex:none;accent-color:var(--gold)}
+/* the recovery key on paper: the same in Wellthy */
+#keyprint{display:none}
+@media print{@page{size:A4;margin:14mm}body.printkey{background:#fff}body.printkey>*{display:none!important}body.printkey>#keyprint{display:block!important}}
+.keynote{color:#111;font:12pt/1.5 Inter,system-ui,sans-serif}.keynote h1{font:700 20pt/1.2 Poppins,sans-serif;color:#06392A;border-bottom:2px solid #06392A;padding-bottom:8pt;margin:0 0 12pt}.keynote .k{font:600 17pt monospace;letter-spacing:1px;border:1px solid #06392A;border-radius:6pt;padding:12pt;text-align:center;margin:0 0 12pt}.keynote h2{font:600 13pt/1.3 Poppins,sans-serif;color:#06392A;margin:14pt 0 4pt}.keynote p{margin:0 0 4pt}.keynote dl{margin:0}.keynote dl>div{display:grid;grid-template-columns:110pt 1fr;gap:8pt;padding:3pt 0;border:0}.keynote dt{color:#4B5563}.keynote dd{margin:0}
