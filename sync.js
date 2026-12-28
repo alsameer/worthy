@@ -27,7 +27,7 @@ export const Cloud = {
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
     if (error) throw error;
   },
-  async signOut() { await sb.auth.signOut(); this.reset(); },
+  async signOut() { await sb.auth.signOut({ scope: 'local' }); this.reset(); },   // the login is shared: "local" leaves Wellthy and other devices signed in
   reset() { this.active = false; this.user = null; this.keyBlob = null; this.revs = {}; this.sent = {}; clearTimeout(timer); Vault.lock(); },
   async hasProfile() {
     const { data, error } = await sb.from(P).select('key_blob').maybeSingle(); if (error) throw error;
@@ -40,9 +40,11 @@ export const Cloud = {
   },
   async unlock(secret, isRecovery) { await Vault.openCloudKey(this.keyBlob, secret, isRecovery); },
   async changePassphrase(newPw) {
-    const blob = await Vault.rewrap(this.keyBlob, newPw);
-    const { error } = await sb.from(P).update({ key_blob: blob }).eq('user_id', this.user.id); if (error) throw error; this.keyBlob = blob;
+    await this.hasProfile();     // another device may have changed the passphrase or the recovery key since this one unlocked
+    await this.saveKeyBlob(await Vault.rewrap(this.keyBlob, newPw));
   },
+  async newRecovery(pass) { await this.hasProfile(); const { rk, blob } = await Vault.newRecoveryFor(this.keyBlob, pass); await this.saveKeyBlob(blob); return rk; },
+  async saveKeyBlob(blob) { const { error } = await sb.from(P).update({ key_blob: blob }).eq('user_id', this.user.id); if (error) throw error; this.keyBlob = blob; },
   // Pull everything newer than what we have. Returns names of versions that were replaced by a newer remote copy.
   // Tell the server once a day that this account was opened, so "last seen" is accurate for long-lived sessions (no other detail is sent).
   async seen() {

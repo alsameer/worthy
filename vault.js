@@ -1,3 +1,4 @@
+import { findKey } from './recovery.js';
 // Device-only encrypted storage: PBKDF2-SHA256 (600k) -> KEK wraps random 256-bit data key; AES-256-GCM for data. IndexedDB.
 const ITER = 600000, enc = new TextEncoder(), dec = new TextDecoder();
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
@@ -35,6 +36,7 @@ async function seal(obj) {
   return { iv: b64(iv), ct: b64(ct) };
 }
 async function open(blob) { return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(blob.iv) }, dataKey, unb64(blob.ct)))); }
+const cleanKey = s => (findKey(s, 4) || s).replace(/[-\s]/g, '').toUpperCase();   // the whole saved note can be pasted, not only the key
 function recoveryKey() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = rnd(20); return Array.from(r, x => a[x % 32]).join('').match(/.{5}/g).join('-'); }
 
 export const Vault = {
@@ -44,8 +46,11 @@ export const Vault = {
     const rk = recoveryKey();
     return { rk, blob: { v: 1, iter: ITER, pw: await wrap(pass, dataKey), rec: await wrap(rk.replace(/-/g, ''), dataKey) } };
   },
-  async openCloudKey(blob, secret, isRecovery) { dataKey = await unwrap(isRecovery ? secret.replace(/[-\s]/g, '').toUpperCase() : secret, isRecovery ? blob.rec : blob.pw); },
+  async openCloudKey(blob, secret, isRecovery) { dataKey = await unwrap(isRecovery ? cleanKey(secret) : secret, isRecovery ? blob.rec : blob.pw); },
   async rewrap(blob, newPw) { return { ...blob, pw: await wrap(newPw, dataKey) }; },
+  // A new recovery key. The current passphrase is asked for again, and a wrong one throws.
+  async newRecoveryFor(blob, pass) { const key = await unwrap(pass, blob.pw), rk = recoveryKey(); return { rk, blob: { ...blob, rec: await wrap(rk.replace(/-/g, ''), key) } }; },
+  async newRecovery(password) { const { rk, blob } = await Vault.newRecoveryFor(await get('meta'), password); await put('meta', blob); return rk; },
   seal, open,
   // --- Inactive Account Manager: seal the data key for a contact, and open someone else's data with it ---
   newReleaseKey() { return btoa(String.fromCharCode(...rnd(32))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
@@ -66,7 +71,7 @@ export const Vault = {
   },
   async unlock(secret, isRecovery) {
     const m = await get('meta');
-    dataKey = await unwrap(isRecovery ? secret.replace(/[-\s]/g, '').toUpperCase() : secret, isRecovery ? m.rec : m.pw);
+    dataKey = await unwrap(isRecovery ? cleanKey(secret) : secret, isRecovery ? m.rec : m.pw);
     return open(await get('data'));
   },
   async save(state) { if (!dataKey) throw new Error('locked'); await put('data', await seal(state)); },
@@ -75,7 +80,7 @@ export const Vault = {
   async exportBackup() { return JSON.stringify({ app: 'worthy-backup', meta: await get('meta'), data: await get('data'), at: new Date().toISOString() }); },
   async restoreBackup(text, secret, isRecovery) {
     const f = JSON.parse(text); if (f.app !== 'worthy-backup') throw new Error('Not a Worthy backup');
-    const k = await unwrap(isRecovery ? secret.replace(/[-\s]/g, '').toUpperCase() : secret, isRecovery ? f.meta.rec : f.meta.pw);
+    const k = await unwrap(isRecovery ? cleanKey(secret) : secret, isRecovery ? f.meta.rec : f.meta.pw);
     dataKey = k; const st = await open(f.data);
     await put('meta', f.meta); await put('data', f.data); return st;
   },

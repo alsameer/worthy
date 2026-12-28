@@ -5,7 +5,7 @@ import { html, $, logo, toast, ask } from './ui.js';
 
 const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { db: { schema: CFG.SCHEMA }, auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true } }), root = $('#root');
 const RISKY = { signups: 'Anyone with a Google account can then store health records. Check that the database is in India and the legal review is done.', ai: 'Report text will then go to the AI provider. Check that the no-retention agreement is active and the key is set.' };
-const panel = b => { root.className = 'full'; root.innerHTML = html`<main class="panel">${logo(false)}${b}</main>`; };
+const panel = b => { root.className = 'full'; root.innerHTML = html`<main>${logo('mark')}${b}</main>`; };
 let S;
 const act = async f => { const { data, error } = await f; if (error) toast(error.message, true); else { S = data; draw(); } };
 const set = (what, key, value) => act(sb.rpc('admin_set', { p_what: what, p_key: key, p_value: value }));
@@ -21,5 +21,5 @@ function draw() {
   $('#add').onsubmit = e => { e.preventDefault(); set('early', e.target.elements[0].value, true); };
 }
 const { data } = await sb.auth.getSession();
-if (!data.session) { panel(html`<h1>Administration</h1><button class="btn block" id="go">Continue with Google</button>`); $('#go').onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/admin' } }); }
+if (!data.session) { panel(html`<h1>Administration</h1><button class="pill white" id="go"><span class="g">G</span>Continue with Google</button>`); $('#go').onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/admin' } }); }
 else { const r = await sb.rpc('admin_state'); if (r.error) panel(html`<h1>Not found</h1><p>There is nothing at this address.</p>`); else { S = r.data; draw(); } }

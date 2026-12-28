@@ -58,3 +58,11 @@ Gold text is only used on deep green. On light surfaces use `--g` for emphasis. 
 1. Add or change colours in `brand.css` only, then use the variable. Do not paste hex values into components.
 2. The landing page and the app must show the same logo, palette and fonts. Check both at 390px and 1280px wide, in light and dark.
 3. Never ship an unofficial logo. If the mark changes, replace `brand/logo-full*.png` and `brand/logo-mark*.svg`, regenerate the icons and update this file.
+
+## Worthy and Wellthy
+
+Both apps should feel like one product. Wellthy (`wellthy/`) keeps its own copy of these styles, because it must be able to move out on its own.
+
+- Wellthy uses the same colours, type, card shapes, navigation, top bar, buttons, sheets and messages. Its mark is the "e" (`wellthy/brand/logo-mark*.png`), used where Worthy uses the ring.
+- Sign-in, passphrase, recovery key and unlock screens have the same layout and the same words. Change both apps together.
+- `recovery.js` is the same file in both apps. It writes the note that goes with a copied, downloaded or printed recovery key. `tests/recovery.test.js` fails if the two copies differ.

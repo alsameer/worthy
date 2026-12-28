@@ -4,7 +4,8 @@ export const APP_NAME = 'Wellthy';
 export const APP_VERSION = '1.0';
 export const TAGLINE = 'Know Your Health. Live Wellthy.';
 export const SITE_URL = 'https://wellthy.worthy.co.in';
-export const SISTER = { name: 'Worthy', url: 'https://worthy.co.in' };
+export const ABOUT = 'A private place for your family\'s health records: lab results, medicines, dental care and what is due next.';
+export const SISTER = { name: 'Worthy', url: 'https://worthy.co.in', about: 'the private net worth tracker from the same makers' };
 // Same Supabase project as Worthy, so the login is shared. When Worthy moves to Mumbai, change these two lines and DATA_REGION
 // here, and connect-src in vercel.json.
 export const SUPABASE_URL = 'https://sauqyibaqphcmkemuzhf.supabase.co';
