@@ -96,7 +96,8 @@ function render() {
   for (const f of after) f(); if (key !== lastRoute) { scrollTo(0, 0); if (lastRoute) $('#main').focus?.({ preventScroll: true }); } else scrollTo(0, y); lastRoute = key;
   document.title = ($('#main h1')?.textContent || 'Home') + ' · ' + CFG.APP_NAME;
 }
-A.S.onChange = () => { if (stage === 'open') { render(); A.queueReminders(); } };
+// Not while a report is being checked: its own draft saves would redraw the page under the person's finger or cursor
+A.S.onChange = () => { if (stage === 'open') { if (!(A.route().n === 'report' && A.state.rep?.stage === 'review')) render(); A.queueReminders(); } };
 const setStage = s => { stage = s; render(); };
 
 async function boot() {
