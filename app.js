@@ -11,6 +11,7 @@ import * as INSMOD from './insurance.js';
 import * as LG from './logins-ui.js';
 import * as IAM from './iam-ui.js';
 import * as SP from './support-ui.js';
+import * as LN from './loans-ui.js';
 import { flag, onFlags } from './flags.js';
 import { Stats } from './stats.js';
 import { keyNote, noteText, findKey, copyText, printNote } from './recovery.js';
@@ -43,7 +44,7 @@ const saved = () => S.versions.filter(v => v.status === 'saved').sort((a, b) => 
 const latest = () => { const s = saved(); return S.pinned && s.find(v => v.id === S.pinned) || s[s.length - 1]; };
 const tot = v => totals(v.items, v.rates, opts());
 const ctx = { S: () => S, persist: () => persist(), money: (m, c) => money(m, c), esc, shell: b => shell(b), go: r => go(r), sheet: h => sheet(h), toast: t => toast(t), uid, today, saved: () => saved(), latest: () => latest(), render: () => render(), route: () => route };
-ZK.init(ctx); INS.init(ctx); LG.init(ctx); IAM.init(ctx); SP.init(ctx, APP_VERSION);
+ZK.init(ctx); INS.init(ctx); LG.init(ctx); IAM.init(ctx); SP.init(ctx, APP_VERSION); LN.init(ctx);
 Stats.init({ version: APP_VERSION, mode: () => (Cloud.active ? 'cloud' : 'device'), versions: () => (S ? S.versions.filter(v => v.status === 'saved').length : 0), zakat: () => ZK.enabled() });
 onFlags(() => { if (S && !['edit', 'compare'].includes(route) && !$('.sheet')) render(); });
 
@@ -210,6 +211,7 @@ const isSet = r => r === 'settings' || r.startsWith('set-') || r === 'rates' || 
 const setGroups = () => {
   const feat = [
     ...(flag('logins') ? [['logins', 'Important logins', LG.count() ? LG.count() + ' saved · encrypted' : 'Bank, insurance, demat and other accounts']] : []),
+    ...(Cloud.active && flag('loans') ? [['set-loans', 'Friends and family loans', LN.summary()]] : []),
     ...(Cloud.active && IAM.visible() ? [['set-iam', 'Inactive Account Manager', IAM.summary()]] : [])];
   const set = [['rates', 'Rates', S.rates.fetchedAt ? 'Gold, silver, currency · updated ' + new Date(S.rates.fetchedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'Manual values. Fetch live rates when you want'],
   ['set-currency', 'Currency', plural(CURRENCIES.length, 'currency', 'currencies') + ' · base INR'],
@@ -544,11 +546,11 @@ function startEdit(v, copyFrom, opt = {}) {
 /* ---------------- Render + events ---------------- */
 function render() {
   if (S) applyCustom(S.settings);
-  const off = { zakat: !flag('zakat'), zplan: !flag('zakat'), 'set-modules': !flag('zakat'), ins: !flag('insurance'), logins: !flag('logins'), 'set-data': !flag('excel'), 'set-support': !flag('support') };
+  const off = { zakat: !flag('zakat'), zplan: !flag('zakat'), 'set-modules': !flag('zakat'), ins: !flag('insurance'), logins: !flag('logins'), 'set-data': !flag('excel'), 'set-support': !flag('support'), 'set-loans': !flag('loans') };
   if (S && off[route]) route = 'home';
   const app = $('#app'); document.documentElement.dataset.theme = S?.settings.theme || 'auto';
   if (!S && !['setpw', 'reckey', 'cloudsetup', 'cloudlock', 'welcome', 'lock', 'inherit'].includes(route)) route = 'welcome';
-  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, edit: editor, rates, settings, 'set-display': setDisplay, 'set-cats': setCats, 'set-currency': setCurrency, 'set-about': setAbout, 'set-data': setData, 'set-modules': setModules, 'set-privacy': setPrivacy, 'set-iam': IAM.screen, 'set-support': SP.screen, inherit: () => IAM.inheritScreen(LOGOFULL), 'set-security': setSecurity, 'set-sync': setSync, zakat: ZK.screen, ins: INS.screen, logins: LG.screen, zplan: ZK.planScreen, compare: () => compare(W?.a, W?.b) }[route] || home)();
+  app.innerHTML = ({ welcome, setpw: () => setpw(), lock: () => lock(), cloudsetup, cloudlock: () => cloudlock(), home, edit: editor, rates, settings, 'set-display': setDisplay, 'set-cats': setCats, 'set-currency': setCurrency, 'set-about': setAbout, 'set-data': setData, 'set-modules': setModules, 'set-privacy': setPrivacy, 'set-iam': IAM.screen, 'set-support': SP.screen, 'set-loans': LN.screen, inherit: () => IAM.inheritScreen(LOGOFULL), 'set-security': setSecurity, 'set-sync': setSync, zakat: ZK.screen, ins: INS.screen, logins: LG.screen, zplan: ZK.planScreen, compare: () => compare(W?.a, W?.b) }[route] || home)();
   if (route === 'compare') { /* uses W as scratch */ }
   if (S) { Stats.view(route); const fe = { compare: 'compare', rates: 'rates', ins: 'insurance', logins: 'logins' }[route]; if (fe) Stats.feat(fe); maybeAsk(); }
 }
@@ -643,6 +645,7 @@ document.addEventListener('click', async e => {
   if (el.tagName === 'A') e.preventDefault();
   try {
     if (a.startsWith('sp') && await SP.click(a, el)) return;
+    if (a.startsWith('ln') && await LN.click(a, el)) return;
     if (a.startsWith('iam') && (await IAM.click(a, el) || await IAM.inheritClick(a, el))) return;
     if (a[0] === 'z' && await ZK.click(a, el, e)) return;
     if (a[0] === 'i' && await INS.click(a, el, e)) return;
@@ -656,7 +659,7 @@ document.addEventListener('click', async e => {
       }
       case 'cloudunlock': await doCloudUnlock(false); break;
       case 'cloudunlockkey': await doCloudUnlock(true); break;
-      case 'cloudout': await Cloud.signOut(); IAM.reset(); SP.reset(); S = null; W = null; sheet(''); if (await Vault.exists()) { route = 'lock'; $('#app').innerHTML = lock(); } else go('welcome'); break;
+      case 'cloudout': await Cloud.signOut(); IAM.reset(); SP.reset(); LN.reset(); S = null; W = null; sheet(''); if (await Vault.exists()) { route = 'lock'; $('#app').innerHTML = lock(); } else go('welcome'); break;
       case 'syncnow': { await Cloud.flush(S); const ch = await Cloud.pull(S); if (ch.length) toast('Updated from another device: ' + ch.join(', ')); else toast('Up to date'); render(); break; }
       case 'device': sheet(''); go('setpw'); break;
       case 'back': go('welcome'); break;
@@ -858,7 +861,7 @@ async function doCloudUnlock(isKey) {
     if (isKey) { go('set-sync'); toast('Choose a new passphrase now'); } else go('home');
   } catch (err) { console.error(err); Vault.lock(); S = null; $('#err').textContent = 'Could not load your data: ' + err.message; if (el) { el.disabled = false; el.textContent = 'Unlock'; } }
 }
-function lockNow() { Vault.lock(); S = null; W = null; ZK.reset(); INS.reset(); LG.reset(); IAM.reset(); SP.reset(); sheet(''); if (Cloud.active) { Cloud.active = false; route = 'cloudlock'; $('#app').innerHTML = cloudlock(); } else { route = 'lock'; $('#app').innerHTML = lock(); } }
+function lockNow() { Vault.lock(); S = null; W = null; ZK.reset(); INS.reset(); LG.reset(); IAM.reset(); SP.reset(); LN.reset(); sheet(''); if (Cloud.active) { Cloud.active = false; route = 'cloudlock'; $('#app').innerHTML = cloudlock(); } else { route = 'lock'; $('#app').innerHTML = lock(); } }
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) { hiddenAt = Date.now(); if (S && Cloud.active) Cloud.flush(S); }
   else if (S && !S.demo && hiddenAt && Date.now() - hiddenAt > 300e3) lockNow();
@@ -868,11 +871,12 @@ Cloud.onNotice = t => toast(t);
 Cloud.onStatus = t => { if (/^Not synced/.test(t)) Stats.count('er'); const e = $('#syncstat'); if (e) e.textContent = t; if (S && !['edit', 'compare'].includes(route) && !$('.sheet') && (/^Not synced/.test(t) !== !!$('#syncbanner'))) render(); };
 addEventListener('pagehide', () => { if (S && Cloud.active) Cloud.flush(S); });
 addEventListener('online', () => { if (S && Cloud.active && /^Not synced/.test(Cloud.status)) Cloud.flush(S); });
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== route && S && ['home', 'rates', 'settings', 'zakat', 'ins', 'set-display', 'set-cats', 'set-data', 'set-security', 'set-sync', 'set-modules', 'set-privacy', 'set-currency', 'set-about', 'set-iam', 'set-support'].includes(h)) { route = h; render(); } });
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (h && h !== route && S && ['home', 'rates', 'settings', 'zakat', 'ins', 'set-display', 'set-cats', 'set-data', 'set-security', 'set-sync', 'set-modules', 'set-privacy', 'set-currency', 'set-about', 'set-iam', 'set-support', 'set-loans'].includes(h)) { route = h; render(); } });
 
 (async () => {
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
+  if (location.hash.startsWith('#loan-stop=')) { const ok = await LN.optout(location.hash.slice(11)); location.hash = ''; $('#app').innerHTML = `<div class="card" style="margin:24px auto;max-width:480px"><h3 style="margin-top:0">${ok ? 'You will not get more invites' : 'This link did not work'}</h3><p class="mut">${ok ? 'We will not email you about loans from this person again.' : 'It may have expired. You can ignore the email.'}</p><p><a href="app.html">Open Worthy</a></p></div>`; return; }
   try { if (configured() && (location.hash === '#inherit' || sessionStorage.getItem('worthy-after') === 'inherit')) { sessionStorage.removeItem('worthy-after'); await Cloud.init(); route = 'inherit'; if (Cloud.user) await IAM.inheritLoad(); return render(); } } catch (e) { console.error(e); initErr = 'Could not check access (' + e.message + ').'; }
   try { if (configured() && await Cloud.init()) { route = (await Cloud.hasProfile()) ? 'cloudlock' : 'cloudsetup'; return render(); } } catch (e) { console.error(e); initErr = 'Google sync is unavailable right now (' + e.message + '). You can still use this device only.'; }
   if (await Vault.exists()) { route = 'lock'; $('#app').innerHTML = lock(); } else { route = 'welcome'; render(); }
