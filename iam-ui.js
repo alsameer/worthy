@@ -127,7 +127,7 @@ function viewHtml() {
   const pls = pol.map(p => `<div class="card" style="margin:8px 0"><b>${esc(p.name)}</b> <span class="mut">${esc(p.insurer || '')} ${p.policyNo ? '· ' + esc(p.policyNo) : ''}</span>${p.sum ? `<div>Sum assured ${fmt(p.sum, o)}</div>` : ''}${(p.nominees || []).length ? `<div class="mut">Nominees: ${p.nominees.map(n => esc(n.name)).join(', ')}</div>` : ''}${p.helpline ? `<div class="mut">Claim helpline: ${esc(p.helpline)}</div>` : ''}${p.docUrl ? `<div><a href="${/^https?:\/\//.test(p.docUrl) ? esc(p.docUrl) : '#'}" target="_blank" rel="noopener noreferrer">Policy document</a></div>` : ''}</div>`).join('');
   return `<p class="mut">These are the records of <b>${esc(owner)}</b>, opened with your access code. They are shown here only; nothing is changed or saved.${H.view.until ? ' Access is free until ' + dDate(new Date(H.view.until)) + '; after that the account must be renewed.' : ''}</p>
   ${versions.length ? `${pick}<div class="card" style="margin:12px 0"><span class="mut">Net worth</span><div style="font-size:28px;font-weight:700">${fmt(t.net, o)}</div><span class="mut">Assets ${fmt(t.assets, o)} · Liabilities ${fmt(t.liabilities, o)}</span></div>${tbl('asset')}${tbl('liability')}` : '<div class="card"><p class="mut" style="margin:0">No net worth versions were saved.</p></div>'}
-  ${pol.length ? `<h3>Insurance and benefits</h3>${pls}` : ''}${lg.length ? `<h3>Important logins</h3>${lgs}` : ''}
+  ${pol.length ? `<h3>Insurance and benefits</h3>${pls}` : ''}${lg.length ? `<h3>Important logins</h3>${lgs}` : ''}${(H.view.loans || []).length ? `<h3>Loans with friends and family</h3><p class="mut" style="margin-top:0">Money ${esc(owner)} lent or borrowed, as recorded by them.</p><table style="width:100%;border-collapse:collapse"><tbody>${H.view.loans.map(l => `<tr><td>${l.role === 'lender' ? 'Lent to' : 'Borrowed from'} ${esc(l.other)}<br><small class="mut">${esc(l.start_date)} · ${esc(l.status === 'open' ? (l.disputed ? 'disputed' : 'open') : l.status)}</small></td><td style="text-align:right">${esc(l.currency)} ${Number(l.balance).toLocaleString('en-IN')}<br><small class="mut">of ${Number(l.amount).toLocaleString('en-IN')}</small></td></tr>`).join('')}</tbody></table>` : ''}
   <div class="row" style="margin-top:16px;gap:8px"><button class="btn sec" data-act="iamdl">Download everything (JSON)</button><button class="btn sec" data-act="iamclose">Close</button></div>`;
 }
 export async function inheritClick(a, el) {
@@ -143,9 +143,10 @@ export async function inheritClick(a, el) {
       try {
         const open = await Vault.openInherited(g.sealed, g.release_key, code).catch(() => { throw new Error('That code is not right.'); });
         const rows = await Cloud.rpc('iam_contact_data', { p_contact: id }), versions = [], raw = { owner: g.owner_email, versions: [], meta: null }; let meta = null;
+        const loans = await Cloud.rpc('iam_contact_loans', { p_contact: id }).catch(() => []); raw.loans = loans;
         for (const r of rows) { const o = await open(r.blob); if (r.id === '_meta') { meta = o; raw.meta = o; } else { versions.push(o); raw.versions.push(o); } }
         versions.sort((x, y) => (y.asOf || '').localeCompare(x.asOf || '') || (y.capturedAt || '').localeCompare(x.capturedAt || ''));
-        H.view = { owner: g.owner_email, until: g.access_until, versions: versions.filter(v => v.status === 'saved'), meta, raw, ver: null }; c.render();
+        H.view = { owner: g.owner_email, until: g.access_until, versions: versions.filter(v => v.status === 'saved'), meta, raw, loans, ver: null }; c.render();
       } catch (e) { err.textContent = e.message || 'Could not open.'; el.disabled = false; el.textContent = 'Open records'; }
       return true;
     }
